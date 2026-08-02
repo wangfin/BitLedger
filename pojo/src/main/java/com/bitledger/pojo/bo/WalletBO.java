@@ -1,0 +1,46 @@
+package com.bitledger.pojo.bo;
+
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import lombok.Data;
+
+import java.math.BigDecimal;
+
+/**
+ * 钱包 创建/修改 入参对象
+ */
+@Data
+public class WalletBO {
+
+    /**
+     * 钱包编号（修改时必填）
+     */
+    private Long id;
+
+    /**
+     * 钱包名称
+     */
+    @NotBlank(message = "钱包名称不能为空")
+    @Size(max = 32, message = "钱包名称长度不能超过 32 个字符")
+    private String name;
+
+    /**
+     * 余额
+     */
+    @NotNull(message = "余额不能为空")
+    @DecimalMin(value = "0", message = "余额不能小于 0")
+    private BigDecimal balance;
+
+    /**
+     * 币种
+     */
+    private String currency;
+
+    /**
+     * 状态（0开启 1关闭）
+     */
+    private Integer status;
+
+}
