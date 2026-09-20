@@ -1,0 +1,32 @@
+# 编译产物
+target/
+**/target/
+*.class
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# 日志
+logs/
+*.log
+
+# 参考示例图片（不纳入版本库）
+/referenceExample/
+
+# 附件上传目录
+uploads/
+
+# 环境差异化配置（dev/prod 含密钥，不提交）
+api/src/main/resources/application-dev.yaml
+api/src/main/resources/application-prod.yaml
+
+# 系统文件
+.DS_Store
+Thumbs.db
+/记账鸭-20260816172915.xls
+/一木记账账单_0816172211.xls

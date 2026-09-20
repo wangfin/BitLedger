@@ -1,0 +1,625 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>数据卡片管理 - BitLedger 原型</title>
+  <link rel="stylesheet" href="design-tokens.css">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    svg {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    body {
+      font-family: var(--font-family);
+      background: #EEE;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .preview-header {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 50;
+      display: flex; justify-content: space-between;
+      padding: 12px 24px;
+      font-size: var(--font-size-sm);
+      color: var(--text-tertiary);
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .device-frame {
+      margin-top: 70px;
+      width: 390px; height: 844px;
+      border-radius: 50px;
+      background: #000;
+      padding: 12px;
+      box-shadow: var(--elevation-lg);
+    }
+    .device-screen {
+      width: 366px; height: 820px;
+      border-radius: 38px;
+      background: var(--bg);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+    .status-bar {
+      flex: 0 0 auto;
+      height: 44px;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 28px;
+      font-size: var(--font-size-md);
+      font-weight: var(--font-weight-semibold);
+      color: var(--text-primary);
+    }
+    .top-bar {
+      flex: 0 0 auto;
+      height: 48px;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 var(--space-4);
+      background: var(--surface-elevated);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+    }
+    .top-btn { color: var(--color-primary-500); }
+    .top-btn svg { width: 26px; height: 26px; }
+    .top-title { font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); color: var(--text-primary); }
+    .count-badge {
+      font-size: var(--font-size-xs);
+      color: var(--color-primary-600);
+      background: var(--color-primary-50);
+      padding: 4px 10px;
+      border-radius: var(--radius-full);
+      font-weight: var(--font-weight-medium);
+    }
+    /* ===== 滚动区 ===== */
+    .content {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding: var(--space-4);
+    }
+    .content::-webkit-scrollbar { display: none; }
+    .group-title {
+      font-size: var(--font-size-sm);
+      color: var(--text-tertiary);
+      margin: var(--space-3) 0 var(--space-2);
+      font-weight: var(--font-weight-medium);
+    }
+    .card-list {
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--elevation-sm);
+      overflow: hidden;
+      margin-bottom: var(--space-2);
+    }
+    .card-row {
+      display: flex; align-items: center;
+      height: 64px;
+      padding: 0 var(--space-4);
+    }
+    .card-row + .card-row { border-top: 1px solid var(--border); }
+    .card-row .ci {
+      width: 32px; height: 32px;
+      border-radius: var(--radius-sm);
+      display: flex; align-items: center; justify-content: center;
+      background: var(--color-primary-50);
+      color: var(--color-primary-600);
+      margin-right: var(--space-3);
+      flex: 0 0 auto;
+    }
+    .card-row .ci svg { width: 18px; height: 18px; }
+    .card-row .ci.success { background: var(--color-success-50); color: var(--color-success-600); }
+    .card-row .ci.warning { background: var(--color-warning-50); color: var(--color-warning-700); }
+    .card-row .ci.danger { background: var(--color-danger-50); color: var(--color-danger-600); }
+    .card-info { flex: 1 1 auto; min-width: 0; }
+    .card-info .name {
+      font-size: var(--font-size-md);
+      color: var(--text-primary);
+      font-weight: var(--font-weight-medium);
+    }
+    .card-info .desc {
+      font-size: var(--font-size-xs);
+      color: var(--text-tertiary);
+      margin-top: 1px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .soon-badge {
+      font-size: var(--font-size-xs);
+      color: var(--color-warning-700);
+      background: var(--color-warning-50);
+      padding: 3px 8px;
+      border-radius: var(--radius-full);
+      margin-right: var(--space-3);
+      flex: 0 0 auto;
+    }
+    /* iOS switch */
+    .switch {
+      width: 44px; height: 26px;
+      border-radius: var(--radius-full);
+      background: var(--color-neutral-200);
+      position: relative;
+      flex: 0 0 auto;
+    }
+    .switch::after {
+      content: "";
+      position: absolute;
+      top: 2px; left: 2px;
+      width: 22px; height: 22px;
+      border-radius: 50%;
+      background: var(--surface);
+      box-shadow: var(--elevation-sm);
+    }
+    .switch.on { background: var(--color-success-500); }
+  </style>
+</head>
+<body>
+  <header class="preview-header">
+    <span>BitLedger 原型 · iOS 17 风格</span>
+    <span>05 · 数据卡片管理</span>
+  </header>
+
+  <div class="device-frame">
+    <div class="device-screen">
+      <!-- 状态栏 -->
+      <div class="status-bar">
+        <span>9:41</span>
+        <span>📶 📶 🔋</span>
+      </div>
+
+      <!-- 自定义 PageHeader -->
+      <div class="top-bar">
+        <div class="top-btn"><svg><use href="#i-chevron-left"/></svg></div>
+        <div class="top-title">数据卡片管理</div>
+        <div class="count-badge">已开启 6/15</div>
+      </div>
+
+      <!-- 滚动内容 -->
+      <div class="content">
+        <!-- 指标 -->
+        <div class="group-title">指标</div>
+        <div class="card-list">
+          <div class="card-row">
+            <span class="ci"><svg><use href="#i-trending-up"/></svg></span>
+            <div class="card-info">
+              <div class="name">本月预算</div>
+              <div class="desc">本月预算与已花进度</div>
+            </div>
+            <span class="switch on"></span>
+          </div>
+          <div class="card-row">
+            <span class="ci"><svg><use href="#i-arrow-down"/></svg></span>
+            <div class="card-info">
+              <div class="name">本月支出</div>
+              <div class="desc">本月累计支出统计</div>
+            </div>
+            <span class="switch on"></span>
+          </div>
+          <div class="card-row">
+            <span class="ci success"><svg><use href="#i-arrow-up"/></svg></span>
+            <div class="card-info">
+              <div class="name">本月收入</div>
+              <div class="desc">本月累计收入统计</div>
+            </div>
+            <span class="switch on"></span>
+          </div>
+          <div class="card-row">
+            <span class="ci"><svg><use href="#i-clock"/></svg></span>
+            <div class="card-info">
+              <div class="name">今日</div>
+              <div class="desc">今日收支汇总</div>
+            </div>
+            <span class="switch on"></span>
+          </div>
+        </div>
+
+        <!-- 图表 -->
+        <div class="group-title">图表</div>
+        <div class="card-list">
+          <div class="card-row">
+            <span class="ci"><svg><use href="#i-chart-bar"/></svg></span>
+            <div class="card-info">
+              <div class="name">近7日</div>
+              <div class="desc">近 7 日收支趋势</div>
+            </div>
+            <span class="switch on"></span>
+          </div>
+          <div class="card-row">
+            <span class="ci"><svg><use href="#i-pie-chart"/></svg></span>
+            <div class="card-info">
+              <div class="name">分类占比</div>
+              <div class="desc">支出分类占比</div>
+            </div>
+            <span class="switch on"></span>
+          </div>
+          <div class="card-row">
+            <span class="ci"><svg><use href="#i-chart-line"/></svg></span>
+            <div class="card-info">
+              <div class="name">资产走势</div>
+              <div class="desc">总资产趋势图</div>
+            </div>
+            <span class="soon-badge">即将上线</span>
+            <span class="switch"></span>
+          </div>
+          <div class="card-row">
+            <span class="ci"><svg><use href="#i-grid-dots"/></svg></span>
+            <div class="card-info">
+              <div class="name">日历热力图</div>
+              <div class="desc">按日历查看每日记录</div>
+            </div>
+            <span class="soon-badge">即将上线</span>
+            <span class="switch"></span>
+          </div>
+          <div class="card-row">
+            <span class="ci"><svg><use href="#i-bar-chart"/></svg></span>
+            <div class="card-info">
+              <div class="name">分类对比</div>
+              <div class="desc">对比各分类支出</div>
+            </div>
+            <span class="soon-badge">即将上线</span>
+            <span class="switch"></span>
+          </div>
+          <div class="card-row">
+            <span class="ci"><svg><use href="#i-list"/></svg></span>
+            <div class="card-info">
+              <div class="name">排行</div>
+              <div class="desc">支出排行 Top 榜</div>
+            </div>
+            <span class="soon-badge">即将上线</span>
+            <span class="switch"></span>
+          </div>
+        </div>
+
+        <!-- 快捷 -->
+        <div class="group-title">快捷</div>
+        <div class="card-list">
+          <div class="card-row">
+            <span class="ci danger"><svg><use href="#i-shield"/></svg></span>
+            <div class="card-info">
+              <div class="name">预算预警</div>
+              <div class="desc">预算超支提醒</div>
+            </div>
+            <span class="soon-badge">即将上线</span>
+            <span class="switch"></span>
+          </div>
+          <div class="card-row">
+            <span class="ci"><svg><use href="#i-calendar"/></svg></span>
+            <div class="card-info">
+              <div class="name">周报</div>
+              <div class="desc">每周收支总结</div>
+            </div>
+            <span class="soon-badge">即将上线</span>
+            <span class="switch"></span>
+          </div>
+          <div class="card-row">
+            <span class="ci"><svg><use href="#i-calendar"/></svg></span>
+            <div class="card-info">
+              <div class="name">月报</div>
+              <div class="desc">每月收支总结</div>
+            </div>
+            <span class="soon-badge">即将上线</span>
+            <span class="switch"></span>
+          </div>
+          <div class="card-row">
+            <span class="ci"><svg><use href="#i-calendar"/></svg></span>
+            <div class="card-info">
+              <div class="name">年报</div>
+              <div class="desc">每年收支总结</div>
+            </div>
+            <span class="soon-badge">即将上线</span>
+            <span class="switch"></span>
+          </div>
+          <div class="card-row">
+            <span class="ci"><svg><use href="#i-zap"/></svg></span>
+            <div class="card-info">
+              <div class="name">快捷记账面板</div>
+              <div class="desc">桌面/锁屏快捷记账</div>
+            </div>
+            <span class="soon-badge">即将上线</span>
+            <span class="switch"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+    <!-- SVG sprite（内联 symbol 定义，供 <use href="#i-xxx"> 引用） -->
+  <svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+
+    <!-- ============ 顶栏 ============ -->
+    <symbol id="i-search" viewBox="0 0 24 24">
+      <circle cx="11" cy="11" r="7"/>
+      <line x1="16.2" y1="16.2" x2="21" y2="21"/>
+    </symbol>
+    <symbol id="i-more-horizontal" viewBox="0 0 24 24">
+      <circle cx="5" cy="12" r="1.6"/>
+      <circle cx="12" cy="12" r="1.6"/>
+      <circle cx="19" cy="12" r="1.6"/>
+    </symbol>
+    <symbol id="i-more-vertical" viewBox="0 0 24 24">
+      <circle cx="12" cy="5" r="1.6"/>
+      <circle cx="12" cy="12" r="1.6"/>
+      <circle cx="12" cy="19" r="1.6"/>
+    </symbol>
+    <symbol id="i-chevron-left" viewBox="0 0 24 24">
+      <polyline points="14.5 5 8.5 12 14.5 19"/>
+    </symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24">
+      <polyline points="9.5 5 15.5 12 9.5 19"/>
+    </symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24">
+      <polyline points="6 9 12 15 18 9"/>
+    </symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24">
+      <line x1="12" y1="5" x2="12" y2="19"/>
+      <line x1="5" y1="12" x2="19" y2="12"/>
+    </symbol>
+    <symbol id="i-close" viewBox="0 0 24 24">
+      <line x1="6" y1="6" x2="18" y2="18"/>
+      <line x1="18" y1="6" x2="6" y2="18"/>
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24">
+      <polyline points="4 12.5 10 18 20 7"/>
+    </symbol>
+
+    <!-- ============ 5 个 tab ============ -->
+    <symbol id="i-home" viewBox="0 0 24 24">
+      <path d="M4 11.5 L12 4.5 L20 11.5"/>
+      <path d="M6.5 9.5 V19 H17.5 V9.5"/>
+    </symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24">
+      <rect x="3" y="5" width="18" height="16" rx="2.5"/>
+      <line x1="3" y1="10" x2="21" y2="10"/>
+      <line x1="8" y1="3" x2="8" y2="7"/>
+      <line x1="16" y1="3" x2="16" y2="7"/>
+    </symbol>
+    <symbol id="i-chart-bar" viewBox="0 0 24 24">
+      <polyline points="3 17 8 11 12 14 21 6"/>
+      <line x1="3" y1="21" x2="21" y2="21"/>
+    </symbol>
+    <symbol id="i-user" viewBox="0 0 24 24">
+      <circle cx="12" cy="8" r="4"/>
+      <path d="M4 20 c0 -3.5 3.6 -6 8 -6 s8 2.5 8 6"/>
+    </symbol>
+    <symbol id="i-wallet" viewBox="0 0 24 24">
+      <rect x="3" y="5" width="18" height="14" rx="2.5"/>
+      <path d="M3 8 h14 a3 3 0 0 1 0 6 H3"/>
+      <circle cx="17" cy="11" r="1.1"/>
+    </symbol>
+
+    <!-- ============ 我的页 8 圆形入口 ============ -->
+    <symbol id="i-ledger" viewBox="0 0 24 24">
+      <rect x="4" y="4" width="16" height="16" rx="2.5"/>
+      <line x1="8" y1="8.5" x2="16" y2="8.5"/>
+      <line x1="8" y1="12.5" x2="16" y2="12.5"/>
+      <line x1="8" y1="16.5" x2="13" y2="16.5"/>
+    </symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24">
+      <rect x="4" y="4" width="7" height="7" rx="1.5"/>
+      <rect x="13" y="4" width="7" height="7" rx="1.5"/>
+      <rect x="4" y="13" width="7" height="7" rx="1.5"/>
+      <rect x="13" y="13" width="7" height="7" rx="1.5"/>
+    </symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24">
+      <path d="M3 3 h8 l9 9 -8 8 -9 -9 z"/>
+      <circle cx="7.5" cy="7.5" r="1.2"/>
+    </symbol>
+    <symbol id="i-trending-up" viewBox="0 0 24 24">
+      <polyline points="4 16 9 11 13 14 20 7"/>
+      <polyline points="15 7 20 7 20 12"/>
+    </symbol>
+    <symbol id="i-loop" viewBox="0 0 24 24">
+      <path d="M4 12 a8 8 0 0 1 13.5 -5.5 L20 9"/>
+      <polyline points="20 3 20 9 14 9"/>
+      <path d="M20 12 a8 8 0 0 1 -13.5 5.5 L4 15"/>
+      <polyline points="4 21 4 15 10 15"/>
+    </symbol>
+    <symbol id="i-brain" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="7"/>
+      <line x1="12" y1="5" x2="12" y2="19"/>
+      <line x1="5" y1="12" x2="19" y2="12"/>
+    </symbol>
+    <symbol id="i-template" viewBox="0 0 24 24">
+      <rect x="4" y="3" width="16" height="7" rx="2"/>
+      <rect x="4" y="14" width="7" height="7" rx="2"/>
+      <rect x="15" y="14" width="5" height="7" rx="2"/>
+    </symbol>
+
+    <!-- ============ 5 长条菜单 ============ -->
+    <symbol id="i-layout" viewBox="0 0 24 24">
+      <rect x="3" y="5" width="18" height="14" rx="2.5"/>
+      <line x1="3" y1="10" x2="21" y2="10"/>
+      <line x1="11" y1="10" x2="11" y2="19"/>
+    </symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="8"/>
+      <circle cx="9" cy="9" r="1.1"/>
+      <circle cx="15" cy="9" r="1.1"/>
+      <circle cx="12" cy="6.5" r="1.1"/>
+      <path d="M17 14 c0 1.8 -1.2 2.4 -2.4 2.4 c-1 0 -1.6 -0.8 -1.6 -1.8 c0 -1 0.8 -1.6 1.8 -1.6 h2.2"/>
+    </symbol>
+    <symbol id="i-database" viewBox="0 0 24 24">
+      <ellipse cx="12" cy="6" rx="7" ry="3"/>
+      <path d="M5 6 V18 c0 1.7 3.1 3 7 3 s7 -1.3 7 -3 V6"/>
+      <line x1="5" y1="12" x2="19" y2="12"/>
+    </symbol>
+    <symbol id="i-cloud-off" viewBox="0 0 24 24">
+      <path d="M7 18 H5 a4 4 0 0 1 0.5 -8 A5.5 5.5 0 0 1 16 6.5 a4 4 0 0 1 3 7.5 h-2"/>
+      <line x1="3" y1="3" x2="21" y2="21"/>
+    </symbol>
+    <symbol id="i-info-circle" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+      <line x1="12" y1="11" x2="12" y2="17"/>
+      <circle cx="12" cy="7.5" r="1.1"/>
+    </symbol>
+
+    <!-- ============ 分类图标 10 个 ============ -->
+    <symbol id="i-food" viewBox="0 0 24 24">
+      <path d="M4 11 h16 a8 8 0 0 1 -16 0 z"/>
+      <line x1="9" y1="4" x2="9" y2="8"/>
+      <line x1="15" y1="4" x2="15" y2="8"/>
+    </symbol>
+    <symbol id="i-car" viewBox="0 0 24 24">
+      <path d="M5 13 L6.5 8 h11 L19 13"/>
+      <line x1="5" y1="13" x2="19" y2="13"/>
+      <circle cx="7.5" cy="16.5" r="1.8"/>
+      <circle cx="16.5" cy="16.5" r="1.8"/>
+    </symbol>
+    <symbol id="i-cart" viewBox="0 0 24 24">
+      <path d="M3 4 h2 l2.5 11 h10 l2.5 -8 H6"/>
+      <circle cx="9" cy="19" r="1.5"/>
+      <circle cx="16" cy="19" r="1.5"/>
+    </symbol>
+    <symbol id="i-hospital" viewBox="0 0 24 24">
+      <rect x="5" y="5" width="14" height="15" rx="1.5"/>
+      <line x1="12" y1="8" x2="12" y2="17"/>
+      <line x1="8.5" y1="12" x2="15.5" y2="12"/>
+    </symbol>
+    <symbol id="i-home-2" viewBox="0 0 24 24">
+      <path d="M4 11.5 L12 4.5 L20 11.5 V20 H4 Z"/>
+      <line x1="9.5" y1="20" x2="9.5" y2="13.5"/>
+      <line x1="14.5" y1="13.5" x2="14.5" y2="20"/>
+    </symbol>
+    <symbol id="i-film" viewBox="0 0 24 24">
+      <rect x="3" y="5" width="18" height="14" rx="2"/>
+      <line x1="3" y1="9" x2="21" y2="9"/>
+      <line x1="3" y1="15" x2="21" y2="15"/>
+      <line x1="9" y1="5" x2="9" y2="9"/>
+      <line x1="15" y1="5" x2="15" y2="9"/>
+      <line x1="9" y1="15" x2="9" y2="19"/>
+      <line x1="15" y1="15" x2="15" y2="19"/>
+    </symbol>
+    <symbol id="i-shopping-bag" viewBox="0 0 24 24">
+      <path d="M5 8 h14 l-1 12 H6 z"/>
+      <path d="M8.5 8 V6 a3.5 3.5 0 0 1 7 0 V8"/>
+    </symbol>
+    <symbol id="i-coffee" viewBox="0 0 24 24">
+      <path d="M5 9 h11 v5 a5.5 5.5 0 0 1 -11 0 z"/>
+      <path d="M16 10 h2 a2.5 2.5 0 0 1 0 5 h-2"/>
+      <line x1="8" y1="4" x2="8" y2="6.5"/>
+      <line x1="12" y1="3" x2="12" y2="5.5"/>
+    </symbol>
+    <symbol id="i-bus" viewBox="0 0 24 24">
+      <rect x="4" y="4" width="16" height="13" rx="3"/>
+      <line x1="7" y1="4" x2="7" y2="8"/>
+      <line x1="17" y1="4" x2="17" y2="8"/>
+      <circle cx="7.5" cy="16.5" r="1.6"/>
+      <circle cx="16.5" cy="16.5" r="1.6"/>
+    </symbol>
+    <symbol id="i-gift" viewBox="0 0 24 24">
+      <rect x="3" y="9" width="18" height="11" rx="1.5"/>
+      <line x1="12" y1="9" x2="12" y2="20"/>
+      <path d="M12 9 C8 9 5 6 7 4 C9 2.5 12 6 12 9"/>
+      <path d="M12 9 C16 9 19 6 17 4 C15 2.5 12 6 12 9"/>
+    </symbol>
+
+    <!-- ============ 其他 ============ -->
+    <symbol id="i-arrow-down" viewBox="0 0 24 24">
+      <line x1="12" y1="4" x2="12" y2="20"/>
+      <polyline points="5 13 12 20 19 13"/>
+    </symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 24 24">
+      <line x1="12" y1="20" x2="12" y2="4"/>
+      <polyline points="5 11 12 4 19 11"/>
+    </symbol>
+    <symbol id="i-link" viewBox="0 0 24 24">
+      <path d="M9 12 H6 a4 4 0 0 1 0 -8 h4"/>
+      <path d="M15 12 h3 a4 4 0 0 1 0 8 h-4"/>
+      <line x1="8.5" y1="8" x2="15.5" y2="16"/>
+    </symbol>
+    <symbol id="i-refund" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+      <line x1="12" y1="7.5" x2="12" y2="15.5"/>
+      <polyline points="8.5 12.5 12 16 15.5 12.5"/>
+    </symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24">
+      <path d="M4 20 l1 -4 L16.5 4.5 a2.2 2.2 0 0 1 3 3 L8 19 z"/>
+      <line x1="4" y1="20" x2="8" y2="19"/>
+    </symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24">
+      <line x1="4" y1="7" x2="20" y2="7"/>
+      <path d="M9 7 V5 h6 V7"/>
+      <path d="M6 7 l1 13 h10 l1 -13"/>
+      <line x1="10" y1="11" x2="10" y2="17"/>
+      <line x1="14" y1="11" x2="14" y2="17"/>
+    </symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+      <line x1="12" y1="7" x2="12" y2="12"/>
+      <line x1="12" y1="12" x2="16" y2="14"/>
+    </symbol>
+    <symbol id="i-grid-dots" viewBox="0 0 24 24">
+      <circle cx="5" cy="5" r="1.4"/><circle cx="12" cy="5" r="1.4"/><circle cx="19" cy="5" r="1.4"/>
+      <circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>
+      <circle cx="5" cy="19" r="1.4"/><circle cx="12" cy="19" r="1.4"/><circle cx="19" cy="19" r="1.4"/>
+    </symbol>
+    <symbol id="i-pie-chart" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+      <line x1="12" y1="12" x2="12" y2="3"/>
+      <line x1="12" y1="12" x2="19" y2="12"/>
+    </symbol>
+    <symbol id="i-chart-pie" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+      <line x1="12" y1="12" x2="12" y2="3"/>
+      <line x1="12" y1="12" x2="19" y2="12"/>
+    </symbol>
+    <symbol id="i-chart-line" viewBox="0 0 24 24">
+      <polyline points="4 17 9 11 13 13 20 6"/>
+      <line x1="3" y1="20" x2="21" y2="20"/>
+    </symbol>
+    <symbol id="i-bar-chart" viewBox="0 0 24 24">
+      <line x1="6" y1="20" x2="6" y2="10"/>
+      <line x1="12" y1="20" x2="12" y2="5"/>
+      <line x1="18" y1="20" x2="18" y2="13"/>
+      <line x1="3" y1="20" x2="21" y2="20"/>
+    </symbol>
+    <symbol id="i-list" viewBox="0 0 24 24">
+      <line x1="4" y1="7" x2="20" y2="7"/>
+      <line x1="4" y1="12" x2="20" y2="12"/>
+      <line x1="4" y1="17" x2="20" y2="17"/>
+    </symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24">
+      <path d="M3 12 c2.5 -4 6 -6 9 -6 s6.5 2 9 6 c-2.5 4 -6 6 -9 6 s-6.5 -2 -9 -6 z"/>
+      <line x1="4" y1="4" x2="20" y2="20"/>
+    </symbol>
+    <symbol id="i-scan" viewBox="0 0 24 24">
+      <line x1="4" y1="9" x2="4" y2="4"/>
+      <line x1="4" y1="4" x2="9" y2="4"/>
+      <line x1="15" y1="4" x2="20" y2="4"/>
+      <line x1="20" y1="4" x2="20" y2="9"/>
+      <line x1="20" y1="15" x2="20" y2="20"/>
+      <line x1="20" y1="20" x2="15" y2="20"/>
+      <line x1="9" y1="20" x2="4" y2="20"/>
+      <line x1="4" y1="20" x2="4" y2="15"/>
+      <line x1="4" y1="12" x2="20" y2="12"/>
+    </symbol>
+    <symbol id="i-message" viewBox="0 0 24 24">
+      <path d="M4 5 h16 v11 H9 l-5 4 z"/>
+    </symbol>
+    <symbol id="i-help-circle" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+      <path d="M9.5 9.5 a2.5 2.5 0 1 1 4.5 1.4 c-1.2 1.2 -2 1.8 -2 3.1"/>
+      <circle cx="12" cy="16.5" r="1.1"/>
+    </symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24">
+      <path d="M12 3 l7 3 v5 c0 4.5 -3 7.5 -7 9 c-4 -1.5 -7 -4.5 -7 -9 V6 z"/>
+      <polyline points="9 12 11.5 14.5 15.5 10"/>
+    </symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24">
+      <path d="M13 2 L5 13 h6 l-1 9 8 -11 h-6 z"/>
+    </symbol>
+    <symbol id="i-circle" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+    </symbol>
+  
+    </defs>
+  </svg>
+</body>
+</html>

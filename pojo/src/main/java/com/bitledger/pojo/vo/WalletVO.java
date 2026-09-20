@@ -17,6 +17,11 @@ public class WalletVO {
     private Long id;
 
     /**
+     * 所属账本编号
+     */
+    private Long ledgerId;
+
+    /**
      * 钱包名称
      */
     private String name;
@@ -30,6 +35,21 @@ public class WalletVO {
      * 币种
      */
     private String currency;
+
+    /**
+     * 钱包类型（11现金 12支付宝 13微信 14银行卡 21信用卡 22花呗 23白条 等）
+     */
+    private Integer type;
+
+    /**
+     * 钱包分组（1资金 2信贷 3充值 4理财 5二手货物 6债务）
+     */
+    private Integer groupType;
+
+    /**
+     * 图标
+     */
+    private String icon;
 
     /**
      * 状态（0开启 1关闭）

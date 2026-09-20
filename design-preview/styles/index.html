@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BitLedger · 首页风格对比（A/B/C/D/E）</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+    body {
+      font-family: -apple-system, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: #EEE;
+      padding: 32px 24px 48px;
+    }
+    header.top {
+      max-width: 1440px; margin: 0 auto 8px;
+    }
+    h1 { font-size: 24px; font-weight: 700; color: #171717; margin-bottom: 6px; }
+    .sub { font-size: 14px; color: #737373; margin-bottom: 24px; }
+
+    /* ===== 5 列横向布局 ===== */
+    .cols {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 20px;
+      max-width: 1440px;
+      margin: 0 auto;
+    }
+    .col {
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 4px 12px rgba(15,23,42,0.08);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .col-head {
+      padding: 16px 16px 12px;
+      border-bottom: 1px solid #F0F0F0;
+    }
+    .col-name {
+      display: flex; align-items: center; gap: 10px;
+      font-size: 15px; font-weight: 700; color: #171717;
+    }
+    .chip {
+      width: 16px; height: 16px; border-radius: 50%;
+      box-shadow: 0 0 0 3px rgba(0,0,0,0.05);
+      flex: 0 0 auto;
+    }
+    .col-tags {
+      display: flex; flex-wrap: wrap; gap: 6px;
+      margin-top: 10px;
+    }
+    .col-tags span {
+      font-size: 11px; color: #525252;
+      background: #F5F5F5; border-radius: 999px; padding: 3px 9px;
+      white-space: nowrap;
+    }
+    .col-hex { font-size: 11px; color: #8E8E93; margin-top: 8px; font-family: ui-monospace, monospace; }
+
+    /* ===== 迷你版首页（约 200px 高） ===== */
+    .mini-stage {
+      padding: 16px;
+      display: flex; justify-content: center;
+      background: #F7F7F7;
+    }
+    .mini-frame {
+      width: 140px;
+      background: #000; border-radius: 22px; padding: 6px;
+      box-shadow: 0 8px 18px rgba(0,0,0,0.25);
+    }
+    .mini-screen {
+      height: 300px;
+      border-radius: 16px;
+      background: var(--mbg, #FAFAFA);
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      font-family: inherit;
+    }
+    /* 迷你顶栏 */
+    .m-top {
+      height: 20px;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 10px;
+      font-size: 7px; font-weight: 600;
+      color: var(--mtext, #171717);
+    }
+    .m-top .ledger {
+      background: var(--mtopbg, #F5F5F5);
+      border-radius: 999px; padding: 2px 7px;
+      display: flex; align-items: center; gap: 3px;
+    }
+    .m-top .ledger svg { width: 7px; height: 7px; }
+    .m-top .icons { display: flex; gap: 6px; color: var(--mtext, #171717); }
+    .m-top .icons svg { width: 9px; height: 9px; }
+    /* 迷你预算卡 */
+    .m-budget {
+      margin: 8px 8px 0;
+      background: var(--msurface, #fff);
+      border-radius: var(--mradius, 10px);
+      border: var(--mcardborder, none);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.06);
+      padding: 8px 9px;
+    }
+    .m-budget .l { font-size: 6px; color: var(--mtext2, #525252); }
+    .m-budget .row { display: flex; align-items: baseline; justify-content: space-between; margin-top: 3px; }
+    .m-budget .row b { font-size: 13px; font-weight: 700; color: var(--mtext, #171717); font-family: var(--mserif, inherit); }
+    .m-budget .row .pct { font-size: 6px; color: var(--mtext3, #A3A3A3); }
+    .m-progress {
+      height: 4px; border-radius: 999px;
+      background: var(--mtrack, #F5F5F5);
+      margin-top: 5px; overflow: hidden;
+    }
+    .m-progress i { display: block; height: 100%; width: 61%; background: var(--mprimary, #2563EB); border-radius: 999px; }
+    /* 迷你账单行 */
+    .m-day {
+      margin: 6px 8px 0;
+      background: var(--mdaybg, #F5F5F5);
+      border-radius: var(--mradius, 6px);
+      border: var(--mcardborder, none);
+      padding: 3px 7px;
+      font-size: 6px; color: var(--mtext2, #525252);
+      display: flex; justify-content: space-between;
+      font-weight: 500;
+    }
+    .m-item {
+      margin: 3px 8px 0;
+      background: var(--msurface, #fff);
+      border-radius: var(--mradius, 6px);
+      border: var(--mcardborder, none);
+      padding: 4px 7px;
+      display: flex; align-items: center;
+      height: 24px;
+    }
+    .m-ic {
+      width: 14px; height: 14px; border-radius: 50%;
+      background: var(--micbg, #DCE7FF);
+      color: var(--micfg, #1D4ED8);
+      display: flex; align-items: center; justify-content: center;
+      margin-right: 5px; flex: 0 0 auto;
+    }
+    .m-ic svg { width: 8px; height: 8px; }
+    .m-item .n { flex: 1; min-width: 0; font-size: 6.5px; color: var(--mtext, #171717); font-weight: 500; }
+    .m-item .n small { display: block; font-size: 5.5px; color: var(--mtext3, #A3A3A3); font-weight: 400; }
+    .m-item .a { font-size: 6.5px; font-weight: 600; color: var(--mtext, #171717); }
+    .m-item .a.g { color: var(--msuccess, #059669); }
+    /* 迷你 FAB */
+    .m-fab {
+      position: absolute; right: 10px; bottom: 22px;
+      width: 20px; height: 20px; border-radius: 50%;
+      background: var(--mprimary, #2563EB);
+      display: flex; align-items: center; justify-content: center;
+      color: #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+    }
+    .m-fab svg { width: 11px; height: 11px; }
+    .m-dot {
+      position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%);
+      width: 34px; height: 3px; border-radius: 999px;
+      background: var(--mhome, #171717);
+    }
+
+    /* ===== 底部按钮 ===== */
+    .col-foot { padding: 12px 16px 16px; border-top: 1px solid #F0F0F0; }
+    .col-foot a {
+      display: block; text-align: center;
+      background: var(--mprimary, #2563EB);
+      color: #fff; font-size: 13px; font-weight: 600;
+      border-radius: 999px; padding: 9px 0;
+      text-decoration: none;
+    }
+    .col-foot a:hover { filter: brightness(1.05); }
+
+    @media (max-width: 1100px) {
+      .cols { grid-template-columns: repeat(3, 1fr); }
+    }
+    @media (max-width: 720px) {
+      .cols { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <h1>BitLedger · 首页风格对比</h1>
+    <p class="sub">5 种方向，选 1 个作为最终风格 · 点击「查看完整页」进入单页对比 · 只画首页账单 tab</p>
+  </header>
+
+  <div class="cols">
+
+    <!-- ==================== A · iOS 17 ==================== -->
+    <div class="col" style="--mprimary:#2563EB;--mbg:#FAFAFA;--msurface:#fff;--mtext:#171717;--mtext2:#525252;--mtext3:#A3A3A3;--mtrack:#F5F5F5;--mdaybg:#F5F5F5;--micbg:#DCE7FF;--micfg:#1D4ED8;--msuccess:#059669;--mradius:10px;--mtopbg:#F5F5F5">
+      <div class="col-head">
+        <div class="col-name"><span class="chip" style="background:#2563EB"></span>A · iOS 17 标准清爽</div>
+        <div class="col-hex">#2563EB</div>
+        <div class="col-tags"><span>半透明顶栏</span><span>圆角 16-24</span><span>软色图标</span></div>
+      </div>
+      <div class="mini-stage">
+        <div class="mini-frame"><div class="mini-screen">
+          <div class="m-top">
+            <span class="ledger">默认账本 <svg><use href="#i-chevron-down"/></svg></span>
+            <span class="icons"><svg><use href="#i-search"/></svg><svg><use href="#i-more-horizontal"/></svg></span>
+          </div>
+          <div class="m-budget">
+            <div class="l">本月预算</div>
+            <div class="row"><b>¥3000</b><span class="pct">61% · 已花 ¥1830</span></div>
+            <div class="m-progress"><i></i></div>
+          </div>
+          <div class="m-day"><span>8月26日 周三</span><span>支出 ¥63.50</span></div>
+          <div class="m-item"><span class="m-ic"><svg><use href="#i-food"/></svg></span><span class="n">午餐沙拉<small>餐饮 · 现金钱包</small></span><span class="a">-35.50</span></div>
+          <div class="m-item"><span class="m-ic"><svg><use href="#i-food"/></svg></span><span class="n">晚餐面食<small>餐饮 · 现金钱包</small></span><span class="a">-28.00</span></div>
+          <div class="m-day"><span>8月25日 周二</span><span>支出 ¥6.00</span></div>
+          <div class="m-item"><span class="m-ic" style="--micbg:#C9EFD6;--micfg:#059669"><svg><use href="#i-bus"/></svg></span><span class="n">地铁<small>交通 · 微信钱包</small></span><span class="a">-6.00</span></div>
+          <div class="m-fab"><svg><use href="#i-plus"/></svg></div>
+          <div class="m-dot"></div>
+        </div></div>
+      </div>
+      <div class="col-foot"><a href="A-ios17.html">查看完整页 →</a></div>
+    </div>
+
+    <!-- ==================== B · Notion ==================== -->
+    <div class="col" style="--mprimary:#171717;--mbg:#FFFFFF;--msurface:#FFFFFF;--mtext:#171717;--mtext2:#525252;--mtext3:#A3A3A3;--mtrack:#FAFAFA;--mdaybg:#FAFAFA;--micbg:#FFFFFF;--micfg:#171717;--msuccess:#0E9F6E;--mradius:6px;--mtopbg:#FFFFFF;--mcardborder:1px solid #F0F0F0">
+      <div class="col-head">
+        <div class="col-name"><span class="chip" style="background:#171717"></span>B · Notion 极简黑白</div>
+        <div class="col-hex">#171717</div>
+        <div class="col-tags"><span>实色白顶栏</span><span>圆角 8-12</span><span>单色描边图标</span></div>
+      </div>
+      <div class="mini-stage">
+        <div class="mini-frame"><div class="mini-screen">
+          <div class="m-top">
+            <span class="ledger">默认账本 <svg><use href="#i-chevron-down"/></svg></span>
+            <span class="icons"><svg><use href="#i-search"/></svg><svg><use href="#i-more-horizontal"/></svg></span>
+          </div>
+          <div class="m-budget">
+            <div class="l">本月预算</div>
+            <div class="row"><b>¥3000</b><span class="pct">61% · 已花 ¥1830</span></div>
+            <div class="m-progress"><i></i></div>
+          </div>
+          <div class="m-day"><span>8月26日 周三</span><span>支出 ¥63.50</span></div>
+          <div class="m-item"><span class="m-ic"><svg><use href="#i-food"/></svg></span><span class="n">午餐沙拉<small>餐饮 · 现金钱包</small></span><span class="a">-35.50</span></div>
+          <div class="m-item"><span class="m-ic"><svg><use href="#i-food"/></svg></span><span class="n">晚餐面食<small>餐饮 · 现金钱包</small></span><span class="a">-28.00</span></div>
+          <div class="m-day"><span>8月25日 周二</span><span>支出 ¥6.00</span></div>
+          <div class="m-item"><span class="m-ic"><svg><use href="#i-bus"/></svg></span><span class="n">地铁<small>交通 · 微信钱包</small></span><span class="a">-6.00</span></div>
+          <div class="m-fab"><svg><use href="#i-plus"/></svg></div>
+          <div class="m-dot"></div>
+        </div></div>
+      </div>
+      <div class="col-foot"><a href="B-notion.html">查看完整页 →</a></div>
+    </div>
+
+    <!-- ==================== C · 和风 ==================== -->
+    <div class="col" style="--mprimary:#8B6F47;--mbg:#FAF6EE;--msurface:#FFFCF5;--mtext:#4A3A28;--mtext2:#8A7A63;--mtext3:#B3A48C;--mtrack:#FBF3E5;--mdaybg:#FBF3E5;--micbg:#F4DDD2;--micfg:#C2572F;--msuccess:#5F7A55;--mradius:14px;--mtopbg:#FFFCF5;--mcardborder:1px solid #E9DCC8;--mserif:'Songti SC',serif">
+      <div class="col-head">
+        <div class="col-name"><span class="chip" style="background:#8B6F47"></span>C · 和风治愈暖调</div>
+        <div class="col-hex">#8B6F47</div>
+        <div class="col-tags"><span>米色实色顶栏</span><span>圆角 20-28</span><span>暖色图标底</span></div>
+      </div>
+      <div class="mini-stage">
+        <div class="mini-frame"><div class="mini-screen">
+          <div class="m-top">
+            <span class="ledger">默认账本 <svg><use href="#i-chevron-down"/></svg></span>
+            <span class="icons"><svg><use href="#i-search"/></svg><svg><use href="#i-more-horizontal"/></svg></span>
+          </div>
+          <div class="m-budget">
+            <div class="l">本月预算</div>
+            <div class="row"><b>¥3000</b><span class="pct">61% · 已花 ¥1830</span></div>
+            <div class="m-progress"><i></i></div>
+          </div>
+          <div class="m-day"><span>8月26日 周三</span><span>支出 ¥63.50</span></div>
+          <div class="m-item"><span class="m-ic"><svg><use href="#i-food"/></svg></span><span class="n">午餐沙拉<small>餐饮 · 现金钱包</small></span><span class="a">-35.50</span></div>
+          <div class="m-item"><span class="m-ic"><svg><use href="#i-food"/></svg></span><span class="n">晚餐面食<small>餐饮 · 现金钱包</small></span><span class="a">-28.00</span></div>
+          <div class="m-day"><span>8月25日 周二</span><span>支出 ¥6.00</span></div>
+          <div class="m-item"><span class="m-ic" style="--micbg:#E2EBDC;--micfg:#6B8A5E"><svg><use href="#i-bus"/></svg></span><span class="n">地铁<small>交通 · 微信钱包</small></span><span class="a">-6.00</span></div>
+          <div class="m-fab"><svg><use href="#i-plus"/></svg></div>
+          <div class="m-dot"></div>
+        </div></div>
+      </div>
+      <div class="col-foot"><a href="C-wafu.html">查看完整页 →</a></div>
+    </div>
+
+    <!-- ==================== D · 深色 ==================== -->
+    <div class="col" style="--mprimary:#5E5CE6;--mbg:#000000;--msurface:#16181C;--mtext:#FFFFFF;--mtext2:#8E8E93;--mtext3:#48484A;--mtrack:#2C2C2E;--mdaybg:#16181C;--micbg:rgba(94,92,230,0.20);--micfg:#8E8CF0;--msuccess:#30D158;--mradius:12px;--mtopbg:#16181C;--mcardborder:1px solid #26262B;--mhome:#FFFFFF">
+      <div class="col-head">
+        <div class="col-name"><span class="chip" style="background:#5E5CE6"></span>D · 深色夜间护眼</div>
+        <div class="col-hex">#5E5CE6</div>
+        <div class="col-tags"><span>真黑 OLED</span><span>半透明黑顶栏</span><span>亮色金额</span></div>
+      </div>
+      <div class="mini-stage">
+        <div class="mini-frame"><div class="mini-screen">
+          <div class="m-top">
+            <span class="ledger">默认账本 <svg><use href="#i-chevron-down"/></svg></span>
+            <span class="icons"><svg><use href="#i-search"/></svg><svg><use href="#i-more-horizontal"/></svg></span>
+          </div>
+          <div class="m-budget">
+            <div class="l">本月预算</div>
+            <div class="row"><b>¥3000</b><span class="pct">61% · 已花 ¥1830</span></div>
+            <div class="m-progress"><i></i></div>
+          </div>
+          <div class="m-day"><span>8月26日 周三</span><span>支出 ¥63.50</span></div>
+          <div class="m-item"><span class="m-ic"><svg><use href="#i-food"/></svg></span><span class="n">午餐沙拉<small>餐饮 · 现金钱包</small></span><span class="a" style="color:#FF453A">-35.50</span></div>
+          <div class="m-item"><span class="m-ic"><svg><use href="#i-food"/></svg></span><span class="n">晚餐面食<small>餐饮 · 现金钱包</small></span><span class="a" style="color:#FF453A">-28.00</span></div>
+          <div class="m-day"><span>8月25日 周二</span><span>支出 ¥6.00</span></div>
+          <div class="m-item"><span class="m-ic"><svg><use href="#i-bus"/></svg></span><span class="n">地铁<small>交通 · 微信钱包</small></span><span class="a" style="color:#FF453A">-6.00</span></div>
+          <div class="m-fab"><svg><use href="#i-plus"/></svg></div>
+          <div class="m-dot"></div>
+        </div></div>
+      </div>
+      <div class="col-foot"><a href="D-dark.html">查看完整页 →</a></div>
+    </div>
+
+    <!-- ==================== E · iOS 17 暖橙 ==================== -->
+    <div class="col" style="--mprimary:#F97316;--mbg:#FAFAFA;--msurface:#fff;--mtext:#171717;--mtext2:#525252;--mtext3:#A3A3A3;--mtrack:#F5F5F5;--mdaybg:#F5F5F5;--micbg:#FFE4D1;--micfg:#EA580C;--msuccess:#059669;--mradius:10px;--mtopbg:#F5F5F5">
+      <div class="col-head">
+        <div class="col-name"><span class="chip" style="background:#F97316"></span>E · iOS 17 暖橙变体</div>
+        <div class="col-hex">#F97316</div>
+        <div class="col-tags"><span>仅换色相</span><span>同 iOS 17 圆角</span><span>同 iOS 17 阴影</span></div>
+      </div>
+      <div class="mini-stage">
+        <div class="mini-frame"><div class="mini-screen">
+          <div class="m-top">
+            <span class="ledger">默认账本 <svg><use href="#i-chevron-down"/></svg></span>
+            <span class="icons"><svg><use href="#i-search"/></svg><svg><use href="#i-more-horizontal"/></svg></span>
+          </div>
+          <div class="m-budget">
+            <div class="l">本月预算</div>
+            <div class="row"><b>¥3000</b><span class="pct">61% · 已花 ¥1830</span></div>
+            <div class="m-progress"><i></i></div>
+          </div>
+          <div class="m-day"><span>8月26日 周三</span><span>支出 ¥63.50</span></div>
+          <div class="m-item"><span class="m-ic"><svg><use href="#i-food"/></svg></span><span class="n">午餐沙拉<small>餐饮 · 现金钱包</small></span><span class="a">-35.50</span></div>
+          <div class="m-item"><span class="m-ic"><svg><use href="#i-food"/></svg></span><span class="n">晚餐面食<small>餐饮 · 现金钱包</small></span><span class="a">-28.00</span></div>
+          <div class="m-day"><span>8月25日 周二</span><span>支出 ¥6.00</span></div>
+          <div class="m-item"><span class="m-ic" style="--micbg:#C9EFD6;--micfg:#059669"><svg><use href="#i-bus"/></svg></span><span class="n">地铁<small>交通 · 微信钱包</small></span><span class="a">-6.00</span></div>
+          <div class="m-fab"><svg><use href="#i-plus"/></svg></div>
+          <div class="m-dot"></div>
+        </div></div>
+      </div>
+      <div class="col-foot"><a href="E-ios17-warm.html">查看完整页 →</a></div>
+    </div>
+
+  </div>
+
+  <svg style="display:none" xmlns="http://www.w3.org/2000/svg"><defs>
+    <!-- ============ 顶栏 ============ -->
+    <symbol id="i-search" viewBox="0 0 24 24">
+      <circle cx="11" cy="11" r="7"/>
+      <line x1="16.2" y1="16.2" x2="21" y2="21"/>
+    </symbol>
+    <symbol id="i-more-horizontal" viewBox="0 0 24 24">
+      <circle cx="5" cy="12" r="1.6"/>
+      <circle cx="12" cy="12" r="1.6"/>
+      <circle cx="19" cy="12" r="1.6"/>
+    </symbol>
+    <symbol id="i-more-vertical" viewBox="0 0 24 24">
+      <circle cx="12" cy="5" r="1.6"/>
+      <circle cx="12" cy="12" r="1.6"/>
+      <circle cx="12" cy="19" r="1.6"/>
+    </symbol>
+    <symbol id="i-chevron-left" viewBox="0 0 24 24">
+      <polyline points="14.5 5 8.5 12 14.5 19"/>
+    </symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24">
+      <polyline points="9.5 5 15.5 12 9.5 19"/>
+    </symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24">
+      <polyline points="6 9 12 15 18 9"/>
+    </symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24">
+      <line x1="12" y1="5" x2="12" y2="19"/>
+      <line x1="5" y1="12" x2="19" y2="12"/>
+    </symbol>
+    <symbol id="i-close" viewBox="0 0 24 24">
+      <line x1="6" y1="6" x2="18" y2="18"/>
+      <line x1="18" y1="6" x2="6" y2="18"/>
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24">
+      <polyline points="4 12.5 10 18 20 7"/>
+    </symbol>
+
+    <!-- ============ 5 个 tab ============ -->
+    <symbol id="i-home" viewBox="0 0 24 24">
+      <path d="M4 11.5 L12 4.5 L20 11.5"/>
+      <path d="M6.5 9.5 V19 H17.5 V9.5"/>
+    </symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24">
+      <rect x="3" y="5" width="18" height="16" rx="2.5"/>
+      <line x1="3" y1="10" x2="21" y2="10"/>
+      <line x1="8" y1="3" x2="8" y2="7"/>
+      <line x1="16" y1="3" x2="16" y2="7"/>
+    </symbol>
+    <symbol id="i-chart-bar" viewBox="0 0 24 24">
+      <polyline points="3 17 8 11 12 14 21 6"/>
+      <line x1="3" y1="21" x2="21" y2="21"/>
+    </symbol>
+    <symbol id="i-user" viewBox="0 0 24 24">
+      <circle cx="12" cy="8" r="4"/>
+      <path d="M4 20 c0 -3.5 3.6 -6 8 -6 s8 2.5 8 6"/>
+    </symbol>
+    <symbol id="i-wallet" viewBox="0 0 24 24">
+      <rect x="3" y="5" width="18" height="14" rx="2.5"/>
+      <path d="M3 8 h14 a3 3 0 0 1 0 6 H3"/>
+      <circle cx="17" cy="11" r="1.1"/>
+    </symbol>
+
+    <!-- ============ 我的页 8 圆形入口 ============ -->
+    <symbol id="i-ledger" viewBox="0 0 24 24">
+      <rect x="4" y="4" width="16" height="16" rx="2.5"/>
+      <line x1="8" y1="8.5" x2="16" y2="8.5"/>
+      <line x1="8" y1="12.5" x2="16" y2="12.5"/>
+      <line x1="8" y1="16.5" x2="13" y2="16.5"/>
+    </symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24">
+      <rect x="4" y="4" width="7" height="7" rx="1.5"/>
+      <rect x="13" y="4" width="7" height="7" rx="1.5"/>
+      <rect x="4" y="13" width="7" height="7" rx="1.5"/>
+      <rect x="13" y="13" width="7" height="7" rx="1.5"/>
+    </symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24">
+      <path d="M3 3 h8 l9 9 -8 8 -9 -9 z"/>
+      <circle cx="7.5" cy="7.5" r="1.2"/>
+    </symbol>
+    <symbol id="i-trending-up" viewBox="0 0 24 24">
+      <polyline points="4 16 9 11 13 14 20 7"/>
+      <polyline points="15 7 20 7 20 12"/>
+    </symbol>
+    <symbol id="i-loop" viewBox="0 0 24 24">
+      <path d="M4 12 a8 8 0 0 1 13.5 -5.5 L20 9"/>
+      <polyline points="20 3 20 9 14 9"/>
+      <path d="M20 12 a8 8 0 0 1 -13.5 5.5 L4 15"/>
+      <polyline points="4 21 4 15 10 15"/>
+    </symbol>
+    <symbol id="i-brain" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="7"/>
+      <line x1="12" y1="5" x2="12" y2="19"/>
+      <line x1="5" y1="12" x2="19" y2="12"/>
+    </symbol>
+    <symbol id="i-template" viewBox="0 0 24 24">
+      <rect x="4" y="3" width="16" height="7" rx="2"/>
+      <rect x="4" y="14" width="7" height="7" rx="2"/>
+      <rect x="15" y="14" width="5" height="7" rx="2"/>
+    </symbol>
+
+    <!-- ============ 5 长条菜单 ============ -->
+    <symbol id="i-layout" viewBox="0 0 24 24">
+      <rect x="3" y="5" width="18" height="14" rx="2.5"/>
+      <line x1="3" y1="10" x2="21" y2="10"/>
+      <line x1="11" y1="10" x2="11" y2="19"/>
+    </symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="8"/>
+      <circle cx="9" cy="9" r="1.1"/>
+      <circle cx="15" cy="9" r="1.1"/>
+      <circle cx="12" cy="6.5" r="1.1"/>
+      <path d="M17 14 c0 1.8 -1.2 2.4 -2.4 2.4 c-1 0 -1.6 -0.8 -1.6 -1.8 c0 -1 0.8 -1.6 1.8 -1.6 h2.2"/>
+    </symbol>
+    <symbol id="i-database" viewBox="0 0 24 24">
+      <ellipse cx="12" cy="6" rx="7" ry="3"/>
+      <path d="M5 6 V18 c0 1.7 3.1 3 7 3 s7 -1.3 7 -3 V6"/>
+      <line x1="5" y1="12" x2="19" y2="12"/>
+    </symbol>
+    <symbol id="i-cloud-off" viewBox="0 0 24 24">
+      <path d="M7 18 H5 a4 4 0 0 1 0.5 -8 A5.5 5.5 0 0 1 16 6.5 a4 4 0 0 1 3 7.5 h-2"/>
+      <line x1="3" y1="3" x2="21" y2="21"/>
+    </symbol>
+    <symbol id="i-info-circle" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+      <line x1="12" y1="11" x2="12" y2="17"/>
+      <circle cx="12" cy="7.5" r="1.1"/>
+    </symbol>
+
+    <!-- ============ 分类图标 10 个 ============ -->
+    <symbol id="i-food" viewBox="0 0 24 24">
+      <path d="M4 11 h16 a8 8 0 0 1 -16 0 z"/>
+      <line x1="9" y1="4" x2="9" y2="8"/>
+      <line x1="15" y1="4" x2="15" y2="8"/>
+    </symbol>
+    <symbol id="i-car" viewBox="0 0 24 24">
+      <path d="M5 13 L6.5 8 h11 L19 13"/>
+      <line x1="5" y1="13" x2="19" y2="13"/>
+      <circle cx="7.5" cy="16.5" r="1.8"/>
+      <circle cx="16.5" cy="16.5" r="1.8"/>
+    </symbol>
+    <symbol id="i-cart" viewBox="0 0 24 24">
+      <path d="M3 4 h2 l2.5 11 h10 l2.5 -8 H6"/>
+      <circle cx="9" cy="19" r="1.5"/>
+      <circle cx="16" cy="19" r="1.5"/>
+    </symbol>
+    <symbol id="i-hospital" viewBox="0 0 24 24">
+      <rect x="5" y="5" width="14" height="15" rx="1.5"/>
+      <line x1="12" y1="8" x2="12" y2="17"/>
+      <line x1="8.5" y1="12" x2="15.5" y2="12"/>
+    </symbol>
+    <symbol id="i-home-2" viewBox="0 0 24 24">
+      <path d="M4 11.5 L12 4.5 L20 11.5 V20 H4 Z"/>
+      <line x1="9.5" y1="20" x2="9.5" y2="13.5"/>
+      <line x1="14.5" y1="13.5" x2="14.5" y2="20"/>
+    </symbol>
+    <symbol id="i-film" viewBox="0 0 24 24">
+      <rect x="3" y="5" width="18" height="14" rx="2"/>
+      <line x1="3" y1="9" x2="21" y2="9"/>
+      <line x1="3" y1="15" x2="21" y2="15"/>
+      <line x1="9" y1="5" x2="9" y2="9"/>
+      <line x1="15" y1="5" x2="15" y2="9"/>
+      <line x1="9" y1="15" x2="9" y2="19"/>
+      <line x1="15" y1="15" x2="15" y2="19"/>
+    </symbol>
+    <symbol id="i-shopping-bag" viewBox="0 0 24 24">
+      <path d="M5 8 h14 l-1 12 H6 z"/>
+      <path d="M8.5 8 V6 a3.5 3.5 0 0 1 7 0 V8"/>
+    </symbol>
+    <symbol id="i-coffee" viewBox="0 0 24 24">
+      <path d="M5 9 h11 v5 a5.5 5.5 0 0 1 -11 0 z"/>
+      <path d="M16 10 h2 a2.5 2.5 0 0 1 0 5 h-2"/>
+      <line x1="8" y1="4" x2="8" y2="6.5"/>
+      <line x1="12" y1="3" x2="12" y2="5.5"/>
+    </symbol>
+    <symbol id="i-bus" viewBox="0 0 24 24">
+      <rect x="4" y="4" width="16" height="13" rx="3"/>
+      <line x1="7" y1="4" x2="7" y2="8"/>
+      <line x1="17" y1="4" x2="17" y2="8"/>
+      <circle cx="7.5" cy="16.5" r="1.6"/>
+      <circle cx="16.5" cy="16.5" r="1.6"/>
+    </symbol>
+    <symbol id="i-gift" viewBox="0 0 24 24">
+      <rect x="3" y="9" width="18" height="11" rx="1.5"/>
+      <line x1="12" y1="9" x2="12" y2="20"/>
+      <path d="M12 9 C8 9 5 6 7 4 C9 2.5 12 6 12 9"/>
+      <path d="M12 9 C16 9 19 6 17 4 C15 2.5 12 6 12 9"/>
+    </symbol>
+
+    <!-- ============ 其他 ============ -->
+    <symbol id="i-arrow-down" viewBox="0 0 24 24">
+      <line x1="12" y1="4" x2="12" y2="20"/>
+      <polyline points="5 13 12 20 19 13"/>
+    </symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 24 24">
+      <line x1="12" y1="20" x2="12" y2="4"/>
+      <polyline points="5 11 12 4 19 11"/>
+    </symbol>
+    <symbol id="i-link" viewBox="0 0 24 24">
+      <path d="M9 12 H6 a4 4 0 0 1 0 -8 h4"/>
+      <path d="M15 12 h3 a4 4 0 0 1 0 8 h-4"/>
+      <line x1="8.5" y1="8" x2="15.5" y2="16"/>
+    </symbol>
+    <symbol id="i-refund" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+      <line x1="12" y1="7.5" x2="12" y2="15.5"/>
+      <polyline points="8.5 12.5 12 16 15.5 12.5"/>
+    </symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24">
+      <path d="M4 20 l1 -4 L16.5 4.5 a2.2 2.2 0 0 1 3 3 L8 19 z"/>
+      <line x1="4" y1="20" x2="8" y2="19"/>
+    </symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24">
+      <line x1="4" y1="7" x2="20" y2="7"/>
+      <path d="M9 7 V5 h6 V7"/>
+      <path d="M6 7 l1 13 h10 l1 -13"/>
+      <line x1="10" y1="11" x2="10" y2="17"/>
+      <line x1="14" y1="11" x2="14" y2="17"/>
+    </symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+      <line x1="12" y1="7" x2="12" y2="12"/>
+      <line x1="12" y1="12" x2="16" y2="14"/>
+    </symbol>
+    <symbol id="i-grid-dots" viewBox="0 0 24 24">
+      <circle cx="5" cy="5" r="1.4"/><circle cx="12" cy="5" r="1.4"/><circle cx="19" cy="5" r="1.4"/>
+      <circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>
+      <circle cx="5" cy="19" r="1.4"/><circle cx="12" cy="19" r="1.4"/><circle cx="19" cy="19" r="1.4"/>
+    </symbol>
+    <symbol id="i-pie-chart" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+      <line x1="12" y1="12" x2="12" y2="3"/>
+      <line x1="12" y1="12" x2="19" y2="12"/>
+    </symbol>
+    <symbol id="i-chart-pie" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+      <line x1="12" y1="12" x2="12" y2="3"/>
+      <line x1="12" y1="12" x2="19" y2="12"/>
+    </symbol>
+    <symbol id="i-chart-line" viewBox="0 0 24 24">
+      <polyline points="4 17 9 11 13 13 20 6"/>
+      <line x1="3" y1="20" x2="21" y2="20"/>
+    </symbol>
+    <symbol id="i-bar-chart" viewBox="0 0 24 24">
+      <line x1="6" y1="20" x2="6" y2="10"/>
+      <line x1="12" y1="20" x2="12" y2="5"/>
+      <line x1="18" y1="20" x2="18" y2="13"/>
+      <line x1="3" y1="20" x2="21" y2="20"/>
+    </symbol>
+    <symbol id="i-list" viewBox="0 0 24 24">
+      <line x1="4" y1="7" x2="20" y2="7"/>
+      <line x1="4" y1="12" x2="20" y2="12"/>
+      <line x1="4" y1="17" x2="20" y2="17"/>
+    </symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24">
+      <path d="M3 12 c2.5 -4 6 -6 9 -6 s6.5 2 9 6 c-2.5 4 -6 6 -9 6 s-6.5 -2 -9 -6 z"/>
+      <line x1="4" y1="4" x2="20" y2="20"/>
+    </symbol>
+    <symbol id="i-scan" viewBox="0 0 24 24">
+      <line x1="4" y1="9" x2="4" y2="4"/>
+      <line x1="4" y1="4" x2="9" y2="4"/>
+      <line x1="15" y1="4" x2="20" y2="4"/>
+      <line x1="20" y1="4" x2="20" y2="9"/>
+      <line x1="20" y1="15" x2="20" y2="20"/>
+      <line x1="20" y1="20" x2="15" y2="20"/>
+      <line x1="9" y1="20" x2="4" y2="20"/>
+      <line x1="4" y1="20" x2="4" y2="15"/>
+      <line x1="4" y1="12" x2="20" y2="12"/>
+    </symbol>
+    <symbol id="i-message" viewBox="0 0 24 24">
+      <path d="M4 5 h16 v11 H9 l-5 4 z"/>
+    </symbol>
+    <symbol id="i-help-circle" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+      <path d="M9.5 9.5 a2.5 2.5 0 1 1 4.5 1.4 c-1.2 1.2 -2 1.8 -2 3.1"/>
+      <circle cx="12" cy="16.5" r="1.1"/>
+    </symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24">
+      <path d="M12 3 l7 3 v5 c0 4.5 -3 7.5 -7 9 c-4 -1.5 -7 -4.5 -7 -9 V6 z"/>
+      <polyline points="9 12 11.5 14.5 15.5 10"/>
+    </symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24">
+      <path d="M13 2 L5 13 h6 l-1 9 8 -11 h-6 z"/>
+    </symbol>
+    <symbol id="i-circle" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+    </symbol>
+  </defs></svg>
+</body>
+</html>

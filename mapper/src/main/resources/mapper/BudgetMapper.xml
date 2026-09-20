@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bitledger.mapper.BudgetMapper">
+
+    <!-- 预算支出统计走原生 SQL，显式指定 b.deleted = 0（不经过 MP 逻辑删除拦截） -->
+    <!-- 左闭右开：bill_time &gt;= monthStart 且 bill_time &lt; monthEnd -->
+
+    <select id="selectSpentByCategory" resultType="java.math.BigDecimal">
+        SELECT IFNULL(SUM(b.amount), 0)
+        FROM bill b
+        WHERE b.ledger_id = #{ledgerId}
+          AND b.deleted = 0
+          AND b.exclude_from_budget = 0
+          AND b.type = 1
+          AND b.category_id = #{categoryId}
+          AND b.bill_time &gt;= #{monthStart}
+          AND b.bill_time &lt; #{monthEnd}
+    </select>
+
+    <select id="selectSpentTotal" resultType="java.math.BigDecimal">
+        SELECT IFNULL(SUM(b.amount), 0)
+        FROM bill b
+        WHERE b.ledger_id = #{ledgerId}
+          AND b.deleted = 0
+          AND b.exclude_from_budget = 0
+          AND b.type = 1
+          AND b.bill_time &gt;= #{monthStart}
+          AND b.bill_time &lt; #{monthEnd}
+    </select>
+
+</mapper>

@@ -1,0 +1,91 @@
+# 生产环境（示例模板，复制为 application-prod.yaml 后使用，application-prod.yaml 不提交 git）
+# 生产环境务必用环境变量注入密钥，禁止明文入仓
+server:
+  port: 48080
+  address: 127.0.0.1 # 生产仅监听本机回环地址（Nginx 等反向代理前置时必需；如需公网直连请按部署拓扑显式覆盖）
+
+spring:
+  datasource:
+    dynamic:
+      primary: master # 默认主数据源
+      strict: false
+      datasource:
+        master:
+          url: ${DB_URL:jdbc:mysql://your-prod-host:3306/bitledger?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=true&allowPublicKeyRetrieval=true} # 生产库地址，建议环境变量注入
+          username: ${DB_USERNAME:root}
+          password: ${DB_PASSWORD:} # 生产环境用环境变量注入真实密码
+          driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: ${REDIS_HOST:your-redis-host} # 生产 Redis 地址，建议环境变量注入
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:} # 生产 Redis 密码，环境变量注入
+      database: 0
+
+  # --- #################### AI（DeepSeek 官方 API，OpenAI 兼容）####################
+  # api-key 未注入 AI_API_KEY 时回退到非秘密 sentinel（AI 关闭时可启动）；生产启用 AI 必须 AI_ENABLED=true + AI_API_KEY
+  ai:
+    openai:
+      base-url: https://api.deepseek.com # DeepSeek 官方 OpenAI 兼容端点
+      api-key: ${AI_API_KEY:bitledger-ai-disabled-placeholder} # 生产环境务必用环境变量 AI_API_KEY 注入真实 key，禁止明文入仓
+      chat:
+        options:
+          model: ${AI_MODEL:deepseek-v4-flash} # DeepSeek 模型名
+          temperature: 0.0 # 温度 0 保证分类结果稳定
+
+logging:
+  level:
+    root: info # 生产环境建议 info 级别以上，避免打印敏感信息
+    com.bitledger: info
+    com.bitledger.mapper: info # 显式覆盖公共 debug 配置，生产不打印 SQL（含参数），避免敏感信息入日志
+    com.bitledger.mapper.UserMapper: info # 认证敏感 Mapper 显式保持 info（BCrypt 哈希不落日志）
+
+# 接口文档：生产环境关闭 springdoc 与 knife4j（不在公网暴露 /doc.html 与 /v3/api-docs）
+springdoc:
+  api-docs:
+    enabled: false
+knife4j:
+  enable: false
+
+# 登录图形验证码
+bitledger:
+  security:
+    captcha-enabled: true # 登录图形验证码开关（true 开启；自动化联调可临时置 false）
+    captcha-ttl-seconds: 180 # 验证码 Redis 有效期（秒）
+    register-enabled: ${REGISTER_ENABLED:false} # 注册开关（生产默认关闭；需开放注册时显式设 REGISTER_ENABLED=true）
+  ai:
+    enabled: ${AI_ENABLED:false} # AI 分类功能开关（生产默认关闭；开启需 AI_ENABLED=true 且注入 AI_API_KEY，否则启动 fail-fast）
+
+# 跨域白名单（生产环境用环境变量 CORS_ALLOWED_ORIGINS 显式配置，逗号分隔多个 origin）
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:https://your-h5-domain.com}
+
+# JWT 签名密钥：生产环境无默认值，必须显式注入 JWT_SECRET（32 字节以上随机串），缺失时应用启动失败
+  jwt:
+    secret: ${JWT_SECRET:}
+    expire-hours: 168 # token 有效期（小时），7 天（兼容旧配置，新流程不再持久化 7 天 token）
+    access-expire-hours: ${JWT_ACCESS_EXPIRE_HOURS:12} # 访问令牌有效期（小时），适合内存使用
+
+# --- #################### WebAuthn 平台认证器 + 可信设备（B 批）####################
+# 生产默认关闭（回滚开关）。开启前必须显式配置 rp-id 与 origins（ENV），无危险默认；缺配置时应用启动失败。
+  webauthn:
+    enabled: ${WEBAUTHN_ENABLED:false} # WebAuthn 回滚开关（生产默认关闭，需显式开启）
+    rp-id: ${WEBAUTHN_RP_ID:} # Relying Party ID（正式域名确定后配置，如 ledger.example.com；无默认）
+    rp-name: ${WEBAUTHN_RP_NAME:BitLedger} # Relying Party 展示名称
+    origins: ${WEBAUTHN_ORIGINS:} # 允许的 origin 精确列表（逗号分隔；生产必须显式配置 HTTPS origin，无危险默认）
+    challenge-ttl-seconds: 120 # challenge 有效期（秒），Redis 存储，verify 时 GETDEL 一次性消费
+    trusted-days: 30 # 可信设备会话有效期（天），绝对过期不滑动
+    cookie-name: ${WEBAUTHN_COOKIE_NAME:bitledger_device} # 可信设备 Cookie 名称
+    cookie-path: /api/auth # 可信设备 Cookie 路径
+    cookie-secure: ${WEBAUTHN_COOKIE_SECURE:true} # Cookie Secure 属性（prod 强制 true；置 false 会被 WebAuthnProperties 启动校验拒绝 fail-fast）
+
+# --- #################### Token Monitor 监控（上游代理读取，仅浏览器 H5 使用）####################
+  token-monitor:
+    enabled: ${TOKEN_MONITOR_ENABLED:false} # Token Monitor 监控功能开关（生产默认关闭，需显式开启）
+    base-url: ${TOKEN_MONITOR_BASE_URL:} # 上游 HTTPS origin（如 https://monitor.example.com），禁止带 /monitor/api/stats 路径/query/user-info
+    basic-username: ${TOKEN_MONITOR_BASIC_USERNAME:} # 上游 Basic Auth 用户名（环境变量注入，绝不写死）
+    basic-password: ${TOKEN_MONITOR_BASIC_PASSWORD:} # 上游 Basic Auth 密码（仅环境变量注入，绝不入代码/日志/前端）
+    allowed-usernames: ${TOKEN_MONITOR_ALLOWED_USERNAMES:admin} # BitLedger 用户白名单（逗号分隔，精确区分大小写）
+    allowed-hosts: ${TOKEN_MONITOR_ALLOWED_HOSTS:} # 上游 host 白名单（逗号分隔，精确匹配、不区分大小写；默认空=fail-closed 拒绝一切，生产必须显式配置）
+    connect-timeout-ms: 5000 # 上游连接超时（毫秒）
+    request-timeout-ms: 10000 # 上游请求超时（毫秒）

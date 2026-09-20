@@ -1,10 +1,12 @@
 package com.bitledger.config;
 
+import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.bitledger.pojo.BaseDO;
+import com.bitledger.service.LoginUserContext;
 import org.apache.ibatis.reflection.MetaObject;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -46,6 +48,14 @@ public class MybatisPlusConfig {
                     if (baseDO.getUpdateTime() == null) {
                         baseDO.setUpdateTime(now);
                     }
+                    // 填充创建者（未登录时保持空串兜底）
+                    String username = LoginUserContext.getUsername();
+                    if (StrUtil.isNotBlank(username) && baseDO.getCreator() == null) {
+                        baseDO.setCreator(username);
+                    }
+                    if (StrUtil.isNotBlank(username) && baseDO.getUpdater() == null) {
+                        baseDO.setUpdater(username);
+                    }
                 }
             }
 
@@ -53,6 +63,11 @@ public class MybatisPlusConfig {
             public void updateFill(MetaObject metaObject) {
                 if (metaObject.getOriginalObject() instanceof BaseDO baseDO) {
                     baseDO.setUpdateTime(LocalDateTime.now());
+                    // 填充更新者（未登录时保持空串兜底）
+                    String username = LoginUserContext.getUsername();
+                    if (StrUtil.isNotBlank(username)) {
+                        baseDO.setUpdater(username);
+                    }
                 }
             }
         };

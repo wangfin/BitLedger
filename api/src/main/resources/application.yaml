@@ -2,16 +2,89 @@ spring:
   application:
     name: bitLedger
   profiles:
-    active: local
+    active: dev
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: GMT+8
+  task:
+    scheduling:
+      pool:
+        size: 1 # 周期记账调度单线程，避免并发重复生成
+
+# --- #################### AI（DeepSeek 官方 API，OpenAI 兼容）####################
+# api-key 默认回退到明确非秘密的 sentinel 占位值（非真实 key 前缀），使 AI 关闭（bitledger.ai.enabled=false）时
+# spring-ai 的 ChatModel bean 可正常构造但不外呼；AI 开启（AI_ENABLED=true）时必须注入真实 AI_API_KEY，
+# 否则由 AiConfigurationValidator 启动期 fail-fast。
+  ai:
+    openai:
+      base-url: https://api.deepseek.com # DeepSeek 官方 OpenAI 兼容端点
+      api-key: ${AI_API_KEY:bitledger-ai-disabled-placeholder} # DeepSeek API Key（真实值仅由环境变量 AI_API_KEY 注入；未注入时为 sentinel）
+      chat:
+        options:
+          model: ${AI_MODEL:deepseek-v4-flash} # DeepSeek 模型名
+          temperature: 0.0 # 温度 0 保证分类结果稳定
+
+# 文件上传大小限制（账单图片/小票附件、数据备份文件）
+# 完整备份 ZIP 必须可恢复：压缩包上限 220MB（可环境变量 BITLEDGER_BACKUP_MAX_ARCHIVE_BYTES 覆盖，见 BackupServiceImpl）、request 略高 230MB。
+# 附件单文件上传仍由 BillAttachmentService 既有 5MB 限制兜底（服务层校验，不依赖 multipart）。
+  servlet:
+    multipart:
+      max-file-size: ${BITLEDGER_MULTIPART_MAX_FILE_SIZE:220MB} # 单文件大小上限（备份 ZIP 220MB；附件单文件由服务层 5MB 兜底）
+      max-request-size: ${BITLEDGER_MULTIPART_MAX_REQUEST_SIZE:230MB} # 单请求大小上限（略高于压缩包上限）
 
 server:
   port: 48080
 
+# JWT 认证配置
+bitledger:
+  jwt:
+    secret: ${JWT_SECRET:bitledger-dev-secret-2026} # JWT 签名密钥（开发占位默认值；生产环境务必用环境变量 JWT_SECRET 覆盖为 32 字节以上随机串）
+    expire-hours: 168 # token 有效期（小时），7 天（兼容旧配置，新流程不再持久化 7 天 token）
+    access-expire-hours: ${JWT_ACCESS_EXPIRE_HOURS:12} # 访问令牌有效期（小时），适合内存使用；避免活跃记账时 15 分钟反复验证
+  security:
+    register-enabled: ${REGISTER_ENABLED:true} # 注册开关（true 开启；生产默认由环境变量 REGISTER_ENABLED=false 关闭）
+  file:
+    storage-path: ${user.dir}/uploads/attachment # 附件存储根目录（相对项目运行目录）
+
+# --- #################### WebAuthn 平台认证器 + 可信设备（B 批）####################
+  webauthn:
+    enabled: ${WEBAUTHN_ENABLED:false} # WebAuthn 回滚开关（默认关闭；开启后 register/trust/unlock/disable 接口生效）
+    rp-id: ${WEBAUTHN_RP_ID:localhost} # Relying Party ID（dev 使用 localhost；正式域名确定后用环境变量覆盖）
+    rp-name: ${WEBAUTHN_RP_NAME:BitLedger} # Relying Party 展示名称
+    origins: ${WEBAUTHN_ORIGINS:http://localhost:5173} # 允许的 origin 精确列表（逗号分隔；dev 为本地 H5 地址）
+    challenge-ttl-seconds: 120 # challenge 有效期（秒），Redis 存储，verify 时 GETDEL 一次性消费
+    trusted-days: 30 # 可信设备会话有效期（天），绝对过期不滑动
+    cookie-name: ${WEBAUTHN_COOKIE_NAME:bitledger_device} # 可信设备 Cookie 名称
+    cookie-path: /api/auth # 可信设备 Cookie 路径（同源生产生效，开发经 5173 /api 代理仍可命中）
+    cookie-secure: ${WEBAUTHN_COOKIE_SECURE:false} # Cookie Secure 属性（dev localhost=false；prod 必须 true）
+
+# 跨域白名单（逗号分隔多个 origin；uni-app 非浏览器端不受 CORS 限制）
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173} # 允许的请求源白名单，默认本地 H5 开发地址
+
+# --- #################### AI 分类业务配置 ####################
+  ai:
+    enabled: ${AI_ENABLED:false} # AI 分类功能是否启用（默认关闭，需配置 AI_ENABLED=true 且注入 AI_API_KEY 后手动开启）
+    batch-size: 20 # 批量分类单批最大账单数
+    timeout-ms: 15000 # AI 调用超时（毫秒）
+    vision-model: deepseek-v4-flash-vision-exp # AI 识图视觉模型（DeepSeek Vision）
+
+# --- #################### Token Monitor 监控（上游代理读取，仅浏览器 H5 使用）####################
+  token-monitor:
+    enabled: false # Token Monitor 监控功能开关（默认关闭；开启前必须配好 base-url 与上游 Basic 认证）
+    base-url: ${TOKEN_MONITOR_BASE_URL:} # 上游 HTTPS origin（如 https://monitor.example.com），禁止带 /monitor/api/stats 路径/query/user-info
+    basic-username: ${TOKEN_MONITOR_BASIC_USERNAME:} # 上游 Basic Auth 用户名（服务端读取，绝不写死/入日志）
+    basic-password: ${TOKEN_MONITOR_BASIC_PASSWORD:} # 上游 Basic Auth 密码（仅环境变量注入，绝不入代码/日志/前端）
+    allowed-usernames: ${TOKEN_MONITOR_ALLOWED_USERNAMES:admin} # BitLedger 用户白名单（逗号分隔，精确区分大小写）
+    allowed-hosts: ${TOKEN_MONITOR_ALLOWED_HOSTS:} # 上游 host 白名单（逗号分隔，精确匹配、不区分大小写；默认空=fail-closed 拒绝一切，必须显式配置才启用）
+    connect-timeout-ms: 5000 # 上游连接超时（毫秒）
+    request-timeout-ms: 10000 # 上游请求超时（毫秒）
+
 # mybatis-plus 配置
 mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml # mapper.xml 存放路径（mapper 模块 resources/mapper 下）
   configuration:
     map-underscore-to-camel-case: true
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
   global-config:
     banner: false
     db-config:
@@ -30,5 +103,9 @@ knife4j:
     language: zh_cn
 
 logging:
+  file:
+    name: ${user.dir}/logs/${spring.application.name}.log
   level:
     com.bitledger: info
+    com.bitledger.mapper: debug  # 打印 SQL（含参数）
+    com.bitledger.mapper.UserMapper: warn  # 认证敏感 Mapper 最小抑制：UserMapper 的 SQL 含 BCrypt 密码哈希，升级为 warn 不打印参数（仅限该 Mapper，其余 SQL debug 保持）

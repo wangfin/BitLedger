@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bitledger.mapper.StatsMapper">
+
+    <!-- 公共统计条件：显式指定 b.deleted = 0（不经过 MP 逻辑删除拦截） -->
+    <!-- 左闭右开：bill_time &gt;= start 且 bill_time &lt; end -->
+
+    <select id="selectCategorySummary" resultType="com.bitledger.pojo.vo.StatsCategorySummaryVO">
+        SELECT b.category_id AS categoryId,
+               c.name AS categoryName,
+               c.icon AS categoryIcon,
+               SUM(b.amount) AS totalAmount,
+               COUNT(*) AS billCount
+        FROM bill b
+        LEFT JOIN category c ON c.id = b.category_id AND c.deleted = 0
+        WHERE b.ledger_id = #{ledgerId}
+          AND b.deleted = 0
+          AND b.bill_time &gt;= #{billTimeStart}
+          AND b.bill_time &lt; #{billTimeEnd}
+          AND b.type = #{type}
+          AND b.exclude_from_stat = 0
+        GROUP BY b.category_id, c.name, c.icon
+        ORDER BY totalAmount DESC
+    </select>
+
+    <select id="selectTrend" resultType="com.bitledger.pojo.vo.StatsTrendVO">
+        SELECT
+            <choose>
+                <when test="granularity == 'day'">DATE_FORMAT(b.bill_time, '%Y-%m-%d')</when>
+                <otherwise>DATE_FORMAT(b.bill_time, '%Y-%m')</otherwise>
+            </choose>
+            AS period,
+            SUM(CASE WHEN b.type = 1 THEN b.amount ELSE 0 END) AS expenseAmount,
+            SUM(CASE WHEN b.type = 2 THEN b.amount ELSE 0 END) AS incomeAmount
+        FROM bill b
+        WHERE b.ledger_id = #{ledgerId}
+          AND b.deleted = 0
+          AND b.bill_time &gt;= #{billTimeStart}
+          AND b.bill_time &lt; #{billTimeEnd}
+          AND b.exclude_from_stat = 0
+        GROUP BY period
+        ORDER BY period
+    </select>
+
+    <select id="selectSummary" resultType="com.bitledger.pojo.vo.StatsSummaryVO">
+        SELECT IFNULL(SUM(CASE WHEN b.type = 1 THEN b.amount ELSE 0 END), 0) AS totalExpense,
+               IFNULL(SUM(CASE WHEN b.type = 2 THEN b.amount ELSE 0 END), 0) AS totalIncome
+        FROM bill b
+        WHERE b.ledger_id = #{ledgerId}
+          AND b.deleted = 0
+          AND b.bill_time &gt;= #{billTimeStart}
+          AND b.bill_time &lt; #{billTimeEnd}
+          AND b.exclude_from_stat = 0
+    </select>
+
+    <select id="selectTagSummary" resultType="com.bitledger.pojo.vo.StatsTagSummaryVO">
+        SELECT bt.tag_id AS tagId,
+               t.name AS tagName,
+               SUM(b.amount) AS totalAmount,
+               COUNT(*) AS billCount
+        FROM bill_tag bt
+        JOIN bill b ON b.id = bt.bill_id AND b.deleted = 0
+        LEFT JOIN tag t ON t.id = bt.tag_id AND t.deleted = 0
+        WHERE bt.ledger_id = #{ledgerId}
+          AND bt.deleted = 0
+          AND b.bill_time &gt;= #{billTimeStart}
+          AND b.bill_time &lt; #{billTimeEnd}
+          AND b.type = #{type}
+          AND b.exclude_from_stat = 0
+        GROUP BY bt.tag_id, t.name
+        ORDER BY totalAmount DESC
+    </select>
+
+</mapper>

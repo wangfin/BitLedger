@@ -1,0 +1,186 @@
+{
+	"pages": [
+		{
+			"path": "pages/bill/index",
+			"style": {
+				"navigationBarTitleText": "账单"
+			}
+		},
+		{
+			"path": "pages/ledger/list",
+			"style": {
+				"navigationBarTitleText": "账本"
+			}
+		},
+		{
+			"path": "pages/bill/add",
+			"style": {
+				"navigationBarTitleText": "记一笔"
+			}
+		},
+		{
+			"path": "pages/bill/detail",
+			"style": {
+				"navigationBarTitleText": "账单详情",
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/bill/search",
+			"style": {
+				"navigationBarTitleText": "搜索账单",
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/wallet/list",
+			"style": {
+				"navigationBarTitleText": "钱包管理"
+			}
+		},
+		{
+			"path": "pages/asset/index",
+			"style": {
+				"navigationBarTitleText": "资产"
+			}
+		},
+		{
+			"path": "pages/calendar/index",
+			"style": {
+				"navigationBarTitleText": "日历"
+			}
+		},
+		{
+			"path": "pages/category/list",
+			"style": {
+				"navigationBarTitleText": "分类管理"
+			}
+		},
+		{
+			"path": "pages/tag/list",
+			"style": {
+				"navigationBarTitleText": "标签管理"
+			}
+		},
+		{
+			"path": "pages/category-keyword/list",
+			"style": {
+				"navigationBarTitleText": "分类关键词"
+			}
+		},
+		{
+			"path": "pages/stats/index",
+			"style": {
+				"navigationBarTitleText": "统计"
+			}
+		},
+		{
+			"path": "pages/budget/index",
+			"style": {
+				"navigationBarTitleText": "预算"
+			}
+		},
+		{
+			"path": "pages/recurring/list",
+			"style": {
+				"navigationBarTitleText": "周期记账"
+			}
+		},
+		{
+			"path": "pages/wishlist/list",
+			"style": {
+				"navigationBarTitleText": "愿望清单"
+			}
+		},
+		{
+			"path": "pages/mine/index",
+			"style": {
+				"navigationBarTitleText": "我的"
+			}
+		},
+		{
+			"path": "pages/backup/index",
+			"style": {
+				"navigationBarTitleText": "数据备份"
+			}
+		},
+		{
+			"path": "pages/login/login",
+			"style": {
+				"navigationBarTitleText": "登录"
+			}
+		},
+		{
+			"path": "pages/dashboard/manage",
+			"style": {
+				"navigationBarTitleText": "数据卡片管理",
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/theme/index",
+			"style": {
+				"navigationBarTitleText": "主题外观"
+			}
+		},
+		{
+			"path": "pages/ai/ocr",
+			"style": {
+				"navigationBarTitleText": "AI 识图记账"
+			}
+		},
+		{
+			"path": "pages/token-monitor/index",
+			"style": {
+				"navigationBarTitleText": "Token Monitor"
+			}
+		},
+		{
+			"path": "pages/unlock/index",
+			"style": {
+				"navigationBarTitleText": "设备验证",
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/security/index",
+			"style": {
+				"navigationBarTitleText": "安全与登录"
+			}
+		}
+	],
+	"globalStyle": {
+		"navigationBarTextStyle": "black",
+		"navigationBarTitleText": "BitLedger",
+		"navigationBarBackgroundColor": "#F8F8F8",
+		"backgroundColor": "#F8F8F8"
+	},
+	"tabBar": {
+		"color": "#7A7E83",
+		"selectedColor": "#007aff",
+		"backgroundColor": "#ffffff",
+		"borderStyle": "black",
+		"list": [
+			{
+				"pagePath": "pages/bill/index",
+				"text": "账单"
+			},
+			{
+				"pagePath": "pages/calendar/index",
+				"text": "日历"
+			},
+			{
+				"pagePath": "pages/asset/index",
+				"text": "资产"
+			},
+			{
+				"pagePath": "pages/stats/index",
+				"text": "统计"
+			},
+			{
+				"pagePath": "pages/mine/index",
+				"text": "我的"
+			}
+		]
+	}
+}

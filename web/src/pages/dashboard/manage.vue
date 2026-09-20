@@ -1,0 +1,288 @@
+<template>
+  <view class="manage-page">
+    <PageHeader title="数据卡片管理" />
+
+    <view class="summary-bar">
+      <text class="summary-text">已开启 <text class="summary-num">{{ enabledCount }}</text>/15</text>
+      <text v-if="saving" class="summary-saving">保存中…</text>
+    </view>
+
+    <view class="card-list">
+      <view v-for="(card, index) in cards" :key="card.cardCode" class="card-row">
+        <view class="card-info">
+          <view class="card-icon">
+            <category-icon bare :icon="iconOf(card)" :name="iconNameOf(card)" size="36rpx"/>
+          </view>
+          <view class="card-text">
+            <view class="card-name-line">
+              <text class="card-name">{{ card.cardName }}</text>
+              <text v-if="card.comingSoon" class="coming-badge">即将上线</text>
+            </view>
+            <text class="card-desc">{{ descOf(card) }}</text>
+          </view>
+        </view>
+        <view class="card-actions">
+          <view
+            class="move-btn"
+            :class="{ 'move-btn-disabled': index === 0 }"
+            :aria-disabled="index === 0"
+            :aria-label="index === 0 ? '已是第一张，不可上移' : '上移'"
+            role="button"
+            @tap="onMove(index, -1)"
+          ><text class="move-btn-arrow">↑</text></view>
+          <view
+            class="move-btn"
+            :class="{ 'move-btn-disabled': index === cards.length - 1 }"
+            :aria-disabled="index === cards.length - 1"
+            :aria-label="index === cards.length - 1 ? '已是最后一张，不可下移' : '下移'"
+            role="button"
+            @tap="onMove(index, 1)"
+          ><text class="move-btn-arrow">↓</text></view>
+          <switch
+            :checked="card.enabled === 1"
+            :disabled="saving"
+            :color="switchColor"
+            @change="onSwitch(card, $event)"
+          />
+        </view>
+      </view>
+    </view>
+  </view>
+</template>
+
+<script>
+import PageHeader from '@/components/PageHeader.vue'
+import CategoryIcon from '@/components/CategoryIcon.vue'
+import { useLedgerStore } from '@/store/ledger'
+import { useThemeStore } from '@/store/theme'
+import { handleError } from '@/utils/error'
+import { listDashboardCards, updateDashboardCards } from '@/api/dashboard'
+
+const CATEGORY_NAME = {
+  metrics: '指标',
+  chart: '图表',
+  quick: '快捷',
+}
+
+// 卡片图标：仅使用 web/src/static/iconfont/symbol-iconfont.js 已确认存在的 SVG Symbol
+const CARD_ICON = {
+  comingSoon: 'shijushuiju', // 数据/占位
+  metrics: 'zoushishuju', // 走势/指标
+  chart: 'shujutongji', // 图表/统计
+  quick: 'saomiao', // 快捷/扫码
+}
+const CARD_ICON_NAME = {
+  comingSoon: '待开放',
+  metrics: '指标',
+  chart: '图表',
+  quick: '快捷',
+}
+
+export default {
+  name: 'DashboardManage',
+  components: { PageHeader, CategoryIcon },
+  data() {
+    return {
+      cards: [],
+      saving: false,
+    }
+  },
+  computed: {
+    currentLedgerId() {
+      return this.ledgerStore.currentLedgerId
+    },
+    enabledCount() {
+      return this.cards.filter((c) => c.enabled === 1).length
+    },
+    // switch 原生组件色，CSS 变量无效，绑定当前主题主色
+    switchColor() {
+      return themePrimary(this.themeStore ? this.themeStore.theme : 'A')
+    },
+  },
+  created() {
+    this.ledgerStore = useLedgerStore()
+    this.themeStore = useThemeStore()
+  },
+  onShow() {
+    this.loadCards()
+  },
+  methods: {
+    async loadCards() {
+      try {
+        if (!this.currentLedgerId) {
+          await this.ledgerStore.loadLedgerList()
+        }
+        if (!this.currentLedgerId) {
+          uni.showToast({ title: '请先选择账本', icon: 'none' })
+          return
+        }
+        this.cards = (await listDashboardCards(this.currentLedgerId)) || []
+      } catch (err) {
+        handleError(err)
+      }
+    },
+    iconOf(card) {
+      if (card.comingSoon) return CARD_ICON.comingSoon
+      return CARD_ICON[card.cardCategory] || CARD_ICON.metrics
+    },
+    iconNameOf(card) {
+      if (card.comingSoon) return CARD_ICON_NAME.comingSoon
+      return CARD_ICON_NAME[card.cardCategory] || CARD_ICON_NAME.metrics
+    },
+    descOf(card) {
+      if (card.comingSoon) return '功能开发中，敬请期待'
+      const cat = CATEGORY_NAME[card.cardCategory] || '指标'
+      return card.cardCode === 'month_budget'
+        ? '本月预算总额与进度'
+        : card.cardCode === 'month_expense'
+          ? '本月支出与环比'
+          : card.cardCode === 'month_income'
+            ? '本月收入与环比'
+            : card.cardCode === 'today'
+              ? '今日收支与笔数'
+              : card.cardCode === 'last7'
+                ? '近7日收支走势'
+                : card.cardCode === 'category_pie'
+                  ? '本月分类支出占比'
+                  : `${cat}类卡片`
+    },
+    async onMove(index, dir) {
+      if (this.saving) return
+      const target = index + dir
+      // 边界项不可移动，直接忽略（视觉已通过 disabled 样式与 aria-label 表达）
+      if (target < 0 || target >= this.cards.length) return
+      this.saving = true
+      const list = [...this.cards]
+      const [card] = list.splice(index, 1)
+      list.splice(target, 0, card)
+      // 重算 sort（按新位置 0..n-1）
+      const items = list.map((c, i) => ({ cardCode: c.cardCode, enabled: c.enabled === 1 ? 1 : 0, sort: i }))
+      this.cards = list
+      try {
+        await updateDashboardCards({ ledgerId: this.currentLedgerId, items })
+        uni.showToast({ title: '已保存', icon: 'success' })
+      } catch (err) {
+        await this.loadCards() // 失败重载还原
+        handleError(err)
+      } finally {
+        this.saving = false
+      }
+    },
+    async onSwitch(card, e) {
+      if (this.saving) {
+        // 恢复为原状态
+        card.enabled = card.enabled === 1 ? 0 : 1
+        return
+      }
+      const target = e.detail.value ? 1 : 0
+      const origin = card.enabled
+      card.enabled = target // 乐观更新
+      this.saving = true
+      try {
+        await updateDashboardCards({
+          ledgerId: this.currentLedgerId,
+          items: [{ cardCode: card.cardCode, enabled: target }],
+        })
+        uni.showToast({ title: '已保存', icon: 'success' })
+      } catch (err) {
+        card.enabled = origin // 失败回滚
+        handleError(err)
+      } finally {
+        this.saving = false
+      }
+    },
+  },
+}
+
+// 主题 → 主色映射（switch 等原生组件色用；与 theme.css --color-primary-500 保持一致）
+function themePrimary(theme) {
+  if (theme === 'D') return '#5E5CE6'
+  if (theme === 'E') return '#F97316'
+  if (theme === 'C') return '#8B6F47'
+  if (theme === 'B') return '#171717'
+  return '#2563EB' // A
+}
+</script>
+
+<style scoped>
+.manage-page {
+  min-height: 100vh;
+  background: var(--bg);
+  padding-bottom: 60rpx;
+}
+.summary-bar {
+  margin: 20rpx 24rpx 0;
+  padding: 20rpx 24rpx;
+  background: var(--surface);
+  border-radius: 12rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.summary-text { font-size: 26rpx; color: var(--text-secondary); }
+.summary-num { font-size: 32rpx; font-weight: bold; color: var(--color-primary-500); }
+.summary-saving { font-size: 24rpx; color: var(--color-primary-500); }
+.card-list { margin: 20rpx 24rpx 0; }
+.card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24rpx;
+  margin-bottom: 16rpx;
+  background: var(--surface);
+  border-radius: 12rpx;
+}
+.card-info { display: flex; align-items: center; flex: 1; min-width: 0; }
+.card-icon {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 50%;
+  background: var(--color-primary-50);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 20rpx;
+  flex-shrink: 0;
+}
+.card-icon :deep(.ci) {
+  width: 36rpx;
+  height: 36rpx;
+}
+.card-text { flex: 1; min-width: 0; }
+.card-name-line { display: flex; align-items: center; }
+.card-name { font-size: 28rpx; font-weight: bold; color: var(--text-primary); }
+.coming-badge {
+  margin-left: 12rpx;
+  padding: 2rpx 12rpx;
+  font-size: 20rpx;
+  color: var(--color-warning-700);
+  background: var(--color-warning-100);
+  border-radius: 6rpx;
+}
+.card-desc { margin-top: 6rpx; font-size: 22rpx; color: var(--text-tertiary); display: block; }
+.card-actions { display: flex; align-items: center; }
+/* 排序按钮：视觉图标固定 52rpx 圆钮，可点击命中区通过 padding 扩至 88rpx（触达规范） */
+.move-btn {
+  position: relative;
+  width: 52rpx;
+  height: 52rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30rpx;
+  color: var(--color-primary-500);
+  background: var(--color-primary-50);
+  border-radius: 10rpx;
+  margin-right: 12rpx;
+  padding: 18rpx;
+  background-clip: content-box;
+}
+.move-btn-arrow {
+  line-height: 1;
+}
+.move-btn-disabled {
+  opacity: 0.35;
+  color: var(--text-secondary);
+  background: var(--color-secondary-100);
+}
+</style>

@@ -36,6 +36,13 @@
             <scope>provided</scope>
         </dependency>
 
+        <!-- Excel 处理注解（@ExcelProperty/@ExcelIgnore，仅编译期使用示例，实际运行时依赖由 service 提供） -->
+        <dependency>
+            <groupId>cn.idev.excel</groupId>
+            <artifactId>fastexcel</artifactId>
+            <scope>provided</scope>
+        </dependency>
+
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>

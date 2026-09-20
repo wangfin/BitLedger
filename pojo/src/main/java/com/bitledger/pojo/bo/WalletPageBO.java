@@ -12,6 +12,11 @@ import lombok.EqualsAndHashCode;
 public class WalletPageBO extends PageParam {
 
     /**
+     * 所属账本编号（必填，按当前用户拥有的账本过滤）
+     */
+    private Long ledgerId;
+
+    /**
      * 钱包名称，模糊匹配
      */
     private String name;

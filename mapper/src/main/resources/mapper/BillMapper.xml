@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bitledger.mapper.BillMapper">
+
+    <!-- 校验该唯一指纹是否已存在（用于导入去重） -->
+    <select id="selectCountByUniqueKey" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM bill
+        WHERE unique_key = #{uniqueKey}
+          AND deleted = 0
+    </select>
+
+    <!-- 按导入指纹查询已存在账单 id（导入去重命中时建立可验证映射） -->
+    <select id="selectIdByUniqueKey" resultType="java.lang.Long">
+        SELECT id
+        FROM bill
+        WHERE unique_key = #{uniqueKey}
+          AND deleted = 0
+        LIMIT 1
+    </select>
+
+    <!-- 按目标账本 + 导入指纹查询已存在账单 id（数据备份导入去重专用，ledger_id guard 防跨账本映射） -->
+    <select id="selectIdByLedgerIdAndUniqueKey" resultType="java.lang.Long">
+        SELECT id
+        FROM bill
+        WHERE ledger_id = #{ledgerId}
+          AND unique_key = #{uniqueKey}
+          AND deleted = 0
+        LIMIT 1
+    </select>
+
+    <!-- 锁定并读取账单（SELECT ... FOR UPDATE，deleted=0），用于退款/删除原单的同源串行化 -->
+    <select id="selectByIdForUpdate" resultType="com.bitledger.pojo.Bill">
+        SELECT *
+        FROM bill
+        WHERE id = #{id}
+          AND deleted = 0
+        FOR UPDATE
+    </select>
+
+    <!-- 校验某周期规则在指定期次是否已生成账单（用于周期记账幂等） -->
+    <select id="selectCountByRecurring" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM bill
+        WHERE recurring_rule_id = #{ruleId}
+          AND recurring_period = #{period}
+          AND deleted = 0
+    </select>
+
+    <!-- 查询当前账本的账单导出列表（含钱包名、分类名，联表） -->
+    <select id="selectExportList" resultType="com.bitledger.pojo.vo.BillExportVO">
+        SELECT b.id AS id,
+               b.bill_time AS billTime,
+               b.type AS type,
+               b.amount AS amount,
+               CASE b.type
+                   WHEN 3 THEN '转账'
+                   WHEN 4 THEN '借出'
+                   WHEN 5 THEN '借入'
+                   WHEN 6 THEN '还款'
+                   WHEN 7 THEN '退款'
+                   ELSE c.name
+               END AS categoryName,
+               w.name AS walletName,
+               b.remark AS remark
+        FROM bill b
+        LEFT JOIN category c ON c.id = b.category_id AND c.deleted = 0
+        LEFT JOIN wallet w ON w.id = b.wallet_id AND w.deleted = 0
+        WHERE b.ledger_id = #{ledgerId}
+          AND b.deleted = 0
+        <if test="billTimeStart != null">AND b.bill_time &gt;= #{billTimeStart}</if>
+        <if test="billTimeEnd != null">AND b.bill_time &lt; #{billTimeEnd}</if>
+        ORDER BY b.bill_time DESC
+    </select>
+
+    <!-- 模板记账候选：取最近 limit 条支出账单的（remark, category_id, wallet_id, amount）原始记录 -->
+    <select id="selectRecentExpenseTemplates" resultType="com.bitledger.pojo.Bill">
+        SELECT b.id, b.remark, b.category_id AS categoryId, b.wallet_id AS walletId, b.amount
+        FROM bill b
+        WHERE b.ledger_id = #{ledgerId}
+          AND b.deleted = 0
+          AND b.type = 1
+          AND b.remark IS NOT NULL
+          AND b.remark != ''
+        ORDER BY b.bill_time DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

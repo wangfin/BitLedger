@@ -3,10 +3,10 @@ package com.bitledger.controller;
 import com.bitledger.pojo.Wallet;
 import com.bitledger.pojo.bo.WalletBO;
 import com.bitledger.pojo.bo.WalletPageBO;
+import com.bitledger.pojo.vo.WalletAssetSummaryVO;
 import com.bitledger.pojo.vo.WalletVO;
 import com.bitledger.service.WalletService;
 import com.bitledger.utils.BeanUtils;
-import com.bitledger.utils.CommonResult;
 import com.bitledger.utils.PageResult;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -23,8 +23,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-import static com.bitledger.utils.CommonResult.success;
-
 /**
  * 钱包 Controller
  */
@@ -38,43 +36,47 @@ public class WalletController {
 
     @PostMapping("/create")
     @Operation(summary = "创建钱包")
-    public CommonResult<Long> createWallet(@Valid @RequestBody WalletBO walletBO) {
-        return success(walletService.createWallet(walletBO));
+    public Long createWallet(@Valid @RequestBody WalletBO walletBO) {
+        return walletService.createWallet(walletBO);
     }
 
     @PutMapping("/update")
     @Operation(summary = "更新钱包")
-    public CommonResult<Boolean> updateWallet(@Valid @RequestBody WalletBO walletBO) {
+    public void updateWallet(@Valid @RequestBody WalletBO walletBO) {
         walletService.updateWallet(walletBO);
-        return success(true);
     }
 
     @DeleteMapping("/delete")
     @Operation(summary = "删除钱包")
-    public CommonResult<Boolean> deleteWallet(@RequestParam("id") Long id) {
+    public void deleteWallet(@RequestParam("id") Long id) {
         walletService.deleteWallet(id);
-        return success(true);
     }
 
     @GetMapping("/get")
     @Operation(summary = "获得钱包")
-    public CommonResult<WalletVO> getWallet(@RequestParam("id") Long id) {
+    public WalletVO getWallet(@RequestParam("id") Long id) {
         Wallet wallet = walletService.getWallet(id);
-        return success(BeanUtils.toBean(wallet, WalletVO.class));
+        return BeanUtils.toBean(wallet, WalletVO.class);
     }
 
     @GetMapping("/page")
     @Operation(summary = "获得钱包分页")
-    public CommonResult<PageResult<WalletVO>> getWalletPage(@Valid WalletPageBO pageBO) {
+    public PageResult<WalletVO> getWalletPage(@Valid WalletPageBO pageBO) {
         PageResult<Wallet> pageResult = walletService.getWalletPage(pageBO);
-        return success(BeanUtils.toBean(pageResult, WalletVO.class));
+        return BeanUtils.toBean(pageResult, WalletVO.class);
     }
 
     @GetMapping("/list")
     @Operation(summary = "获得钱包列表")
-    public CommonResult<List<WalletVO>> getWalletList() {
-        List<Wallet> list = walletService.getWalletList();
-        return success(BeanUtils.toBeanList(list, WalletVO.class));
+    public List<WalletVO> getWalletList(@RequestParam("ledgerId") Long ledgerId) {
+        List<Wallet> list = walletService.getWalletList(ledgerId);
+        return BeanUtils.toBeanList(list, WalletVO.class);
+    }
+
+    @GetMapping("/asset-summary")
+    @Operation(summary = "获得钱包资产汇总")
+    public WalletAssetSummaryVO getAssetSummary(@RequestParam("ledgerId") Long ledgerId) {
+        return walletService.getAssetSummary(ledgerId);
     }
 
 }

@@ -9,12 +9,26 @@ spring:
       strict: false
       datasource:
         master:
-          url: jdbc:mysql://127.0.0.1:3306/bitledger?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-          username: root
-          password: root
+          url: ${DB_URL:jdbc:mysql://127.0.0.1:3306/bitledger?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true} # 默认 localhost 不含凭据；真实值见仓库外外部配置
+          username: ${DB_USERNAME:root} # 本地默认 root
+          password: ${DB_PASSWORD:} # 环境变量注入，禁止明文入仓
           driver-class-name: com.mysql.cj.jdbc.Driver
   data:
     redis:
-      host: 127.0.0.1
-      port: 6379
-      database: 0
+      host: ${REDIS_HOST:127.0.0.1} # 默认 localhost；真实值见仓库外外部配置
+      port: ${REDIS_PORT:6379}
+      database: ${REDIS_DATABASE:0}
+      password: ${REDIS_PASSWORD:} # 环境变量注入，禁止明文入仓
+      timeout: 3000ms
+      lettuce:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 0
+          max-wait: -1ms
+
+# 登录图形验证码
+bitledger:
+  security:
+    captcha-enabled: true # 登录图形验证码开关（true 开启；自动化联调可临时置 false）
+    captcha-ttl-seconds: 180 # 验证码 Redis 有效期（秒）
