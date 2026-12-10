@@ -1,0 +1,292 @@
+BitLedger 分类迁移产物清单（2026-09-24，仓库外）
+================================================================
+
+一、产物来源
+- 数据源：生产 ECS 实时只读快照（WorkBench RAM 角色通道，仅 SELECT/information_schema）
+- 快照时间：2026-09-24 23:12:57 (CST)
+- 生成时间：2026-09-24 23:20:00 (CST)
+- 脚本修复时间：2026-09-24 23:45:00 (CST)（v4.0 安全修复）
+- 提交状态认知修复：2026-09-25 06:40:00 (CST)（SQL v3.1 + 脚本 v4.1，Reviewer 唯一阻断）
+- 严格三态核验修复：2026-09-25 11:40:00 (CST)（脚本 v4.2，Reviewer 唯一阻断）
+- 逐目标核验修复：2026-09-25 17:00:00 (CST)（脚本 v4.3，Reviewer 唯一阻断）
+- 环境门禁适配：2026-09-26 09:45:00 (CST)（脚本 v4.4，两项环境阻断：root@'%' 存在 + WorkBench 非 TTY）
+- 停写判定单点返修：2026-09-26 10:35:00 (CST)（脚本 v4.5，真实只读取证：systemd 手动 stop 后 JVM 143 致 failed 态被误判）
+- 停写确认 fail-closed 最小闭环：2026-09-26 11:00:00 (CST)（脚本 v4.6，消除所有 fail-open：状态/端口/进程无法证明一律拒绝）
+- 生产 cgroup v1 适配 + 停写失败必恢复：2026-09-26 15:05:00 (CST)（脚本 v4.7，生产只读取证：cgroup v1 层级 + 空 ControlGroup 语义 + stop 前即置恢复 flag）
+- CG 严格白名单 + v1 严格证据：2026-09-26 17:50:00 (CST)（脚本 v4.8，Reviewer 最后两阻断：cg_path_safe 路径白名单 + v1 目录明确不存在才无进程）
+- cg_path_safe 逐 segment 点段拒绝：2026-09-26 18:30:00 (CST)（脚本 v4.9，Reviewer 唯一阻断：拒绝 /. /./ /.. /../ 等点段与空段）
+- 严禁：本清单/产物不得含凭据、用户ID、分类ID、金额、主机信息
+
+二、实时快照关键值（区别于旧本地库 7311 账单/截止8月 的错误基线）
+- bill 总数（含逻辑删除）：7913（生产实时；旧错误基线 7311）
+- bill 活动数：7912
+- 日常账本 bill 总数：7575
+- 日常账本 bill 活动数：7574（旧错误基线 7311，差异 = 263 条 9 月新导入）
+- 日常账本最新账单时间：2026-09-21 08:03:10（9 月数据已导入）
+- 日常账本最早账单时间：2021-12-30 08:33:00
+- 日常账本 type(1,2) 行数：7560
+- 日常账本 type=7 行数：14
+- 日常账本 distinct wallet 数：23
+- 预置分类（ledger_id=0, deleted=0）：114
+- 日常私有分类（deleted=0）：55
+- 日常私有分类（全部）：55（全部启用，无逻辑删除）
+- 待迁移 bill 引用总数（活动=物理）：4113
+- budget / category_keyword / recurring_rule：全库 0 行（实时）
+
+三、文件清单
+1. mapping.json         脱敏映射表（55 私有路径 → 预置路径，含活动引用数、规则）
+2. migrate_category_dedupe.sql  生产迁移 SQL v3.1（含真实分类 ID，仅受控文件）
+3. run-migrate.sh       Linux 执行脚本 v4.9（安全门禁 + 固定 SQL SHA + 三态核验 + 逐目标核验 + 环境门禁 + 停写 fail-closed + cgroup v1 适配 + CG 路径白名单 + v1 严格证据 + 逐 segment 点段拒绝）
+4. MANIFEST.txt         本文件
+5. SHA256SUMS.txt       全部文件 SHA256
+
+四、执行前人工必读
+- 生产执行方式：sudo -n ./run-migrate.sh（仅限生产 ECS 本机，root socket）
+- 脚本安全门禁：停写、全库备份、SHA 校验、可恢复性验证、单事务、唯一成功标记
+- 本产物不执行；须由具备权限的人工在生产停写窗口执行
+- 严禁在本地 bitledger 库执行；演练仅限 *_rehearsal_* 白名单临时库
+- 提交状态认知：异常时脚本一律报告「提交状态未知」并做严格三态只读核验
+  （COMMITTED / NOT_COMMITTED / UNKNOWN），禁止自动重跑/自动回滚
+  （见「六、v4.1」与「七、v4.2 严格三态核验」）
+
+五、v4.0 安全修复记录（保留）
+- F1 备份不带 --databases 内容导出 + --no-tablespaces + 文本门禁拒绝
+     CREATE DATABASE / USE bitledger + 显式导入白名单 rehearsal 库
+- F2 临时验证库创建即置标志；EXIT/INT/TERM/HUP cleanup 总会尝试 DROP；
+     任一失败不遗留；DROP 失败整体非零；不用 DROP IF EXISTS 掩盖
+- F3 停/恢复 systemctl is-active + 48080 端口(ss) + java 进程(pgrep) 三重验证，
+     不绑定 SNAPSHOT jar 名；恢复要求 active+端口+进程，失败最终非零
+- F4 执行副本仅在迁移+恢复全成功且最终状态 0 后删除，失败保留
+- F5 mysqldump stderr 非空即阻断（不静默删）；备份 SHA 与恢复行数验证
+- F6 trap 单层防递归；保留退出码；恢复/清理失败覆盖非零
+- F7 固定 SQL SHA、root owner/mode&022/非软链、root socket 无网络 root
+
+六、v4.1 提交状态认知修复（保留）
+- C1 SQL v3.1：唯一成功标记 MIGRATION_OK 移至 COMMIT 之后——
+     所有静态与运行断言（含 55 分类更新量、4113 账单、引用归零、行数/金额/
+     钱包/时间业务指纹）均在 COMMIT 前完成；COMMIT 客户端成功后才输出标记；
+     COMMIT 后无任何可能失败的语句。标记可达即证明 COMMIT 已持久化。
+- C2 脚本：mysql exit!=0 / 标记缺失或重复 / Warning 或 ERROR / 后置验收失败，
+     一律不宣称 ROLLBACK/「事务未提交」；视为「提交状态未知」，
+     禁止自动重跑/自动回滚，停止一切新写操作，做只读核验后报告确认状态。
+- C3 特别处理：COMMIT 成功但客户端 COMMIT 后断连 -> 日志无标记 ->
+     必须只读核验识别「已提交」并禁止重跑。
+- C4 cleanup 保留执行副本/日志供调查；后端恢复失败仍非零；
+     已提交但仅后端恢复失败时不回滚数据。
+
+七、v4.2 严格三态只读核验（Reviewer 唯一阻断，脚本）
+- T1 只读核验提供严格三态 COMMITTED / NOT_COMMITTED / UNKNOWN。
+     外部脚本任何失败依然非零、保留执行副本与日志、恢复后端；不自动重试 SQL。
+- T2 COMMITTED 判定要求全部成立（不足以证明则 UNKNOWN，不冒充）:
+     a) 55 个「指定源」分类（从已审核 SQL v3.1 的 _tmp_cat_map 映射解析得到
+        精确 ID 集合，而非仅查「当前私有=0」）全部 deleted=1;
+     b) 无物理/活动源引用（bill.category_id 不再指向任一源 ID，含 deleted 账单）;
+     c) 4113 条对应账单全部映射到 55 个对应预置目标（逐源配对核验）;
+     d) 所有预置目标仍有效（ledger_id=0, status=0, deleted=0）;
+     e) 账单业务指纹（总数/金额/钱包数/时间范围/type 分布）与执行前快照一致。
+- T3 NOT_COMMITTED 仅当完整原始基线成立:
+     a) 55 指定源仍全部活动（deleted=0）;
+     b) 每个源的原始引用数精确匹配 SQL 内 src_ref（逐源）;
+     c) 4113 源引用仍在; 目标映射与业务指纹快照不变。
+     部分状态/查询失败/无快照一律 UNKNOWN。不输出「可安全重跑」；
+     NOT_COMMITTED 也仅允许人工核对后处理，禁止自动重跑。
+- T4 不吞核验 SQL 失败（禁止 `|| true` 掩盖）；核验失败仍执行 trap 恢复，
+     但记录 UNKNOWN 并返回非零。
+- T5 无法证明的状态一律 UNKNOWN 并禁止重跑；只输出只读对照指标，
+     不自动认定任何已提交/未提交结论（保守最小改动）。
+- 实现: parse_mapping_from_sql（从 SQL 解析 55 源ID|目标ID|src_ref 基准，
+     src_ref 总和=4113 已校验）; write_pre_fingerprint（执行前 66 行业务指纹快照）;
+     verify_tristate（三态判定）; state_unknown 用 `verify_tristate || vrc=$?`
+     捕获返回值（不吞失败，set -e 下防提前退出）。
+
+八、v4.3 逐目标核验修复（Reviewer 唯一阻断，脚本）
+- G1 执行前目标基线快照: 对 55 映射中每个「唯一目标 tgt_id」，存其活动/物理
+     bill.category_id 基线数（按 ledger_id=@ledger_id 限定，因迁移只改该账本账单）；
+     多源共用同一目标时按唯一目标聚合预期增量（src_ref 累计），非逐源简单相加。
+     快照存于失败仍保留的受控文件 $BACKUP_DIR/tgtbase-$STAMP.pre.sql。
+- G2 目标逐个验证: 每个唯一目标满足 ledger_id=0、type 与关联源一致
+     （多源同 target 的 type 一致）、status=0、deleted=0。
+- G3 COMMITTED 判定新增逐目标核验: 每个唯一目标当前活动/物理引用数
+     必须 == 执行前基线 + 对应源合计；总新增 == 4113；无跨账本错误。
+     任何其他数据变化导致无法分辨迁移 vs 外部写入时 UNKNOWN，不得假认。
+- G4 NOT_COMMITTED 仅完整迁移前快照成立（源活动+逐源引用匹配+目标基线未变
+     +业务指纹不变）；其余一律 UNKNOWN 并禁止重跑。不输出「可安全重跑」。
+- G5 快照可靠性: Snowflake ID 全程字符串精确比较（避免 double 精度丢失，
+     如 2091896517125804036/...038 超出 double 精度）; 基线快照存于失败仍保留
+     的受控文件; 快照不存在/损坏/查询失败一律 UNKNOWN（write_pre_tgtbase 失败
+     中止迁移; verify_tristate 时 TGTBASE_FILE 缺失返回 UNKNOWN）。
+- 实现: aggregate_target_deltas（唯一目标聚合）; write_pre_tgtbase;
+     verify_targets_valid; verify_targets_refs(applied/base 双模式);
+     sql_get（set -e 友好只读查询封装，查询失败返回非零不吞错）。
+
+九、v4.4 环境门禁适配（Reviewer 两项环境阻断，脚本）
+- E1 移除「仅因 root@'%' 账号存在便拒绝」的全局账号存在性门禁。
+     生产存在 root@'%' 属历史账号；本脚本所有根客户端一律显式
+     `sudo -n mysql/mysqldump --protocol=socket --host=localhost` 本地 socket，
+     保留并加强 socket 强制；禁止 --force / 配置中网络 host 绕过。
+     仅改脚本，不变更账号/权限/DB 配置。
+- E2 授权门禁（停后端前校验）:
+     - TTY 交互: 保留人工 yes 正常路径（read yes 继续，其它/EOF 拒绝）；
+     - 非 TTY（WorkBench exec 无 TTY）: 必须提供环境变量
+       BITLEDGER_MIGRATION_APPROVAL，其值精确等于固定批准摘要
+       （工单 CAT-DEDUPE-20260925 + SQL SHA 2bd695… + 映射 SHA ce7946…
+       + 55/4113 的 SHA-256: d9bd35b1…，不含凭据）。未设置/不匹配
+       立即拒绝且不停服务。不能默认 yes、不能管道 yes。
+- E3 顺序: 先授权验证，再 stop；stop 成功立即置恢复 flag；
+     备份/临时库/三态/唯一标记/trap 全部安全逻辑保留；拒绝不改变服务/DB。
+- E4 root socket 预检: 确认 sudo -n mysql --protocol=socket --host=localhost
+     可用；确认本次连接身份（SELECT CURRENT_USER/@@socket）；拒绝把根
+     客户端改走 TCP 的环境配置（MYSQL_HOST/DB_HOST/端口变量非本地即拒绝）。
+- 授权短语仅由生产执行任务的调度器基于本次会话用户批准显式提供，
+     不写入 repo/日志；脚本内仅存不含秘密的固定批准摘要组合。
+
+十、v4.7 停写确认生产 cgroup v1 适配 + 停写失败必恢复（2026-09-26 只读取证，脚本）
+- C1 生产只读证据（WorkBench RAM 角色，未停服/未启停/未写）:
+     - 宿主为 cgroup v1: systemd 239 default-hierarchy=legacy；/proc/self/cgroup
+       编号层级（1:name=systemd:/...、13:memory:/...）；/sys/fs/cgroup 无
+       cgroup.controllers（v2 标记），按控制器子目录挂载 memory/pids/systemd/
+       cpu,cpuacct/blkio 等。
+     - 运行中 bitledger: ActiveState=active, MainPID=402693,
+       ControlGroup=/system.slice/bitledger.service；v1 目录
+       /sys/fs/cgroup/{memory,pids,systemd}/system.slice/bitledger.service/ 存在，
+       cgroup.procs=402693（主进程），tasks=全线程（约 40）。
+     - 已停止 unit 实证（auditd/cpupower/dm-event.service）: ActiveState=inactive,
+       MainPID=0, ControlGroup=空（非 "-"），且 /sys/fs/cgroup/*/system.slice/
+       对应目录已被移除（v1 下 stop 释放 cgroup 即删目录）。
+     - 结论: v4.6 仅探测 v2 路径 /sys/fs/cgroup${cg}/... 在该宿主必然不存在 =>
+       停写确认恒拒；且已停 unit 的 ControlGroup 返回空串而非 "-"。
+- C2 脚本适配: unit_proc_state 先只读探测 cgroup 层级（v2: cgroup.controllers
+     存在；v1: /sys/fs/cgroup 下存在 memory/pids/systemd/cpu,cpuacct 控制器目录；
+     都无法判断 => 拒绝停写）。v1 下对 memory/pids/systemd 控制器目录逐一读
+     cgroup.procs/tasks；v2 下读 /sys/fs/cgroup${cg}/cgroup.procs|tasks。
+     任一可读文件计数>0 => 有进程（拒绝）；全部文件读取失败/不存在 => 拒绝；
+     至少一个文件存在且计数 0 => 可证明无进程。仅本 unit，不全局 pgrep。
+     ControlGroup 空串与 "-" 语义等价（systemd 无 cgroup 指针），结合
+     MainPID=0 + 状态 inactive/failed + 端口确认不监听 => 可证明无进程。
+- C3 停写失败必恢复: stop 尝试前即置 APP_WAS_STOPPED=1；stop 失败、三重确认
+     失败、后续任意 die，cleanup 一律 systemctl start 恢复后端（active+端口+
+     进程 才算恢复成功）。绝不把后端留在停止态。
+- C4 保留不回退: 授权门禁/SQL SHA/dump 门禁/三态核验/逐目标核验/COMMIT 标记/
+     trap 单层/备份可恢复性验证。
+
+十一、v4.7 本地 mock 记录（Git Bash 导出函数模拟 sudo/systemctl/ss/cat/mysql）
+- pass（failed + MainPID=0 + ControlGroup "-" + 端口不监听）: 停止确认通过；
+     后续 mock DB 步骤失败触发 RESTORE-OK（start+active+端口+进程）。
+- cgempty（ControlGroup 空串）: 停止确认通过（空串=无 cgroup，v1 实证语义）。
+- active: 拒绝「unit 状态非 inactive/failed」+ 恢复；residport: 拒绝端口监听+恢复；
+- residproc（MainPID>0）: 拒绝「进程无法证明已退出」+ 恢复；
+- showfail（systemctl show 非零）: 拒绝 + 恢复；
+- cgreadfail（cgroup 文件读取失败）: 拒绝 + 恢复；
+- ssfail（ss -ltn 非零）: 拒绝「ss 执行失败」+ 恢复；
+- stopfail（systemctl stop 非零）: 拒绝「停止后端失败」+ 恢复（flag 前置生效）；
+- mainpidbad（MainPID 非法值 abc）: 拒绝 + 恢复；
+- 共 9 场景全过；所有拒绝场景均验证 systemctl start 被调用（恢复必达）。
+- 局限（如实记录）: 本机为 Windows，无 /sys/fs/cgroup 挂载；v1 目录实读分支
+  （memory/pids/systemd 下 cgroup.procs/tasks）无法在本机端到端执行，
+  仅以生产只读取证 + 代码审查核对该分支逻辑；其余分支全部 mock 端到端执行。
+- bash -n 语法检查通过。
+
+十二、v4.8 CG 严格白名单 + v1 严格证据（Reviewer 最后两阻断，2026-09-26）
+- W1 cg_path_safe: ControlGroup 非空值严格正则白名单。必须以 / 开头；
+     每段非空且仅含 [A-Za-z0-9._-]；无 // 空段、无 ./ 与 ../ 点段、无尾 /、
+     无反斜杠、无控制字符/空白、总长<=512；任何非法即拒绝（返回未知），
+     绝不拼接后访问文件系统。
+- W2 v1 无进程判定（全部成立才通过，任一不成立拒绝）:
+     a) CG 合法非空（W1）+ MainPID=0（函数内确认）；
+     b) service state 明确 inactive/failed（service_inactive 独立确认）；
+     c) ss 已成功确认无端口（port_confirm_not_listening 独立确认）；
+     d) 只读枚举 /proc/mounts 实际挂载的全部 v1 cgroup 控制器（v1_mounted_controllers:
+        仅接受内核标准 v1 控制器名白名单 + name=systemd；挂载点必须位于
+        /sys/fs/cgroup/ 下；出现未知控制器/挂载点异常/无 cgroup 挂载 => 拒绝），
+        且各对应 <cg_root>/<ctrl><cg> 目录经 stat 明确 ENOENT 不存在；
+     e) 任一目录存在但文件缺失/读失败/无法证明空、控制器挂载枚举失败/无法
+        确认 => 一律拒绝（不猜测放行）。
+- W3 CG=空（或 "-"）=> 无 cgroup 指针分支不回退（v4.7 语义保留）。
+- W4 保留不回退: 授权门禁/SQL SHA/dump 门禁/三态核验/逐目标核验/COMMIT 标记/
+     恢复 trap（stop 前即置 flag）/备份可恢复性验证。
+- 生产只读再确认（2026-09-26 17:40，未停服/未启停/未写）:
+     - /proc/mounts cgroup 挂载 13 控制器 basename 全部命中 W2 白名单
+       （memory/pids/systemd/cpu,cpuacct/blkio/cpuset/devices/freezer/hugetlb/
+       net_cls,net_prio/perf_event/rdma/ioasids），v1_mounted_controllers
+       在本机以生产挂载数据实测枚举全部 13 个、rc=0；
+     - kdump.service（failed）: memory/pids/systemd 下 cgroup 目录 stat
+       均明确 ENOENT（No such file or directory）=> 生产停写态下 v1「目录
+       全部消失」判定可行；
+     - bitledger.service（active）: /sys/fs/cgroup/memory/system.slice/
+       bitledger.service stat = directory（存在）。
+- 判定: 生产 v1 挂载路径可读可确认，无歧义，不 BLOCK。
+
+十三、v4.8 本地 mock 记录
+- 纯函数 cg_path_safe 27 用例全过: 合法路径（/system.slice/bitledger.service、
+     /system.slice、/a、嵌套 slice、. _ - 段）通过；注入全部拒绝（../、尾..、
+     /./、//、尾/、反斜杠、空格、tab、换行、CR、无前导/、空串、; ' $ ` ( ) 中文
+     :、>512 长度）。
+- v1 补丁副本端到端（临时真实 cgroup v1 树 + 受控 mounts，判定逻辑未改，
+  仅 cg_root 与 mounts 读取源重定向）10 场景全过:
+     dirsgone（全部目录消失）-> 停止确认通过（生产停写态同构）；
+     dirsempty（目录存在且 procs/tasks 空）-> 通过；
+     partial（部分目录消失+一个空）-> 通过；
+     haspid（tasks 含 PID）-> 拒绝 + 恢复；
+     dirnoprocfiles（目录存在但文件缺失）-> 拒绝 + 恢复；
+     dirreadfail（文件读失败）-> 拒绝 + 恢复；
+     unknownctrl（mounts 白名单外控制器）-> 拒绝 + 恢复；
+     nonstdpath（挂载点不在 /sys/fs/cgroup/）-> 拒绝 + 恢复；
+     nomounts（无 cgroup 挂载）-> 拒绝 + 恢复；
+     cgwithpathinject（CG 含 ../../）-> 拒绝 + 恢复。
+- v4.8 harness 13 场景全过（补丁副本 + 受控 mounts）: pass/cgempty/active/
+     residport/residproc/showfail/cgqueryfail/ssfail/stopfail/mainpidbad/
+     cgpathinject/mountsfail/nomounts；所有拒绝场景均验证 systemctl start
+     被调用（恢复必达）。
+- 读失败真实目录场景: 本地 MSYS chmod 000 不阻止读取（Windows 权限模型），
+  以 mock cat 返回非零精确覆盖 dirreadfail；harness 的 cgreadfail 场景因
+  本地无 /sys（stat 全 ENOENT 走 absent 分支）不纳入断言，由 v1e2e dirreadfail 覆盖。
+- bash -n 语法检查通过。
+
+十四、v4.9 cg_path_safe 逐 segment 点段拒绝（Reviewer 唯一阻断，2026-09-26）
+- P1 缺陷: v4.8 的 cg_path_safe 模式匹配未拒绝尾部单点段 /. 与
+     /system.slice/.（模式含 /./ 与 /.. 前缀/中段，但尾段 . 单独出现时漏过）。
+- P2 修复: 改为按 / 分割后逐 segment 校验，每个 segment 必须非空且非 "." /
+     ".."（含尾段）；拒绝 // 空段、/. /./ /.. /../ 及任何独立点段。
+     「/ 开头、<=512、安全字符集 [A-Za-z0-9._-]、尾 / 拒绝」等其余规则
+     与 v4.8 全部判定逻辑保留；未新增任何门禁/架构。
+- P3 边界测试（纯函数 35 用例全过）:
+     /./ /../ /. /.. /system.slice/. /system.slice/.. // /system.slice//unit
+     尾 /（/system.slice/）全部拒绝；合法 /system.slice/bitledger.service、
+     /system.slice、/a、嵌套 slice、. _ - 段通过。
+- P4 mock 回归（harness 15 场景全过）:
+     pass（failed + CG 空）-> 停止确认通过；
+     dirsgone（failed + 合法 CG /system.slice/bitledger.service + v1 目录
+     全部 ENOENT 消失）-> 停止确认通过（v1e2e）；
+     active/residport/residproc/showfail/cgqueryfail/ssfail/stopfail/
+     mainpidbad 全部拒绝 + 恢复 trap；
+     cgpathinject(../../)/cgdotinject(/system.slice/.)/cgdotdotinject
+     (/system.slice/..)/mountsfail/nomounts 全部拒绝 + 恢复。
+- bash -n 语法检查通过。
+
+十五、本地演练记录（Git Bash mock 全场景 + 真实 MySQL _rehearsal_ 白名单临时库）
+- 真实 MySQL 成功路径：33 断言全过，MIGRATION_OK 标记在 COMMIT 后输出，
+     提交后源 0 / 引用 0 / 预置 114 不变 / 业务指纹守恒（演练库数据已清理）
+- 真实 MySQL COMMIT 前断言失败：UPDATE+DELETE 已执行后断言中止，
+     连接关闭自动回滚（源 55 / 引用 4113 / 无删除残留）
+- mock 标记缺失但已提交（COMMIT 后断连）：STATE-UNKNOWN + 三态核验
+     =COMMITTED（55 源 deleted=1 + 引用 0 + 逐目标=基线+增量 + 总新增4113
+     + 指纹一致）-> 禁止重跑（exit 26）
+- mock 标记缺失但核验=NOT_COMMITTED（完整基线+目标未变）：仅人工核对（exit 26）
+- mock 源已删但引用残留（4113）：无法证明 COMMITTED -> UNKNOWN（exit 26）
+- mock 源归零但目标增量错（tgt_delta_wrong）：逐目标核对不匹配 -> UNKNOWN（exit 26）
+- mock 目标 ledger_id=5（tgt_invalid）：目标无效 -> UNKNOWN（exit 26）
+- mock 目标 type 与映射不一致（tgt_type_mismatch）：-> UNKNOWN（exit 26）
+- mock 目标查询失败（tgt_query_fail）：不吞失败 -> UNKNOWN（exit 26）
+- mock 目标基线快照生成失败（no_tgtbase）：中止迁移（exit 1，异常只能 UNKNOWN）
+- mock mysql exit!=0 + 部分迁移（28/55 删除、引用残留）：UNKNOWN（exit 26）
+- mock 已提交但后端恢复失败：非零 + 不回滚数据 + 副本保留（exit 1）
+- v4.4 门禁: 无 env 非TTY -> 拒绝(28)且未 stop；错误授权 -> 拒绝(28)未 stop；
+     正确授权 -> 继续完整迁移 DONE_OK(0)；MYSQL_HOST 非本地 -> 预检拒绝(28)未 stop；
+     TTY yes/其它/EOF -> 继续/拒绝/拒绝；root@'%' 存在不妨碍 socket 自检；
+     所有 mysql/mysqldump 调用均带 --protocol=socket --host=localhost（mock 记录验证）
+- 所有异常场景均恢复后端、保留执行副本/日志、不自动重试 SQL
+- 严禁 DROP/写本地 bitledger；演练临时库已按白名单清理，本地 bitledger 未触碰
+
+十六、本地演练临时库清理记录
+- bitledger_rehearsal_20260924 / bitledger_rehearsal_rb（演练遗留）已按白名单验证后 DROP
+- 本地 bitledger 库未触碰（bill=7649 保持不变）

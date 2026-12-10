@@ -1,0 +1,154 @@
+[
+  {
+    "file": "qiche-v1.svg",
+    "bytes": 6471,
+    "parseErrors": [],
+    "symbolId": "icon-qiche-v1",
+    "viewBox": "0 0 1024 1024",
+    "useRefs": [
+      "#icon-qiche-v1"
+    ],
+    "elements": {
+      "svg": 1,
+      "symbol": 1,
+      "g": 4,
+      "path": 33,
+      "use": 1
+    },
+    "pathCount": 33,
+    "openPathCount": 0,
+    "minPathLen": 40,
+    "maxPathLen": 368,
+    "truncatedLike": [],
+    "declaredFills": [
+      "#d9c8b0",
+      "#4e250f",
+      "#512a14",
+      "#f8daa8",
+      "#f2c885",
+      "#acbb79",
+      "#ced89c",
+      "#7c9450",
+      "#fad384",
+      "#e2554a",
+      "#f08878"
+    ],
+    "unknownColors": [],
+    "nonHexFills": [],
+    "paletteSize": 11
+  },
+  {
+    "file": "xunihuobi-v1.svg",
+    "bytes": 4135,
+    "parseErrors": [],
+    "symbolId": "icon-xunihuobi-v1",
+    "viewBox": "0 0 1024 1024",
+    "useRefs": [
+      "#icon-xunihuobi-v1"
+    ],
+    "elements": {
+      "svg": 1,
+      "symbol": 1,
+      "path": 8,
+      "circle": 12,
+      "rect": 15,
+      "use": 1
+    },
+    "pathCount": 8,
+    "openPathCount": 0,
+    "minPathLen": 60,
+    "maxPathLen": 114,
+    "truncatedLike": [],
+    "declaredFills": [
+      "#d9c8b0",
+      "#512a14",
+      "#e8c58e",
+      "#f8daa8",
+      "#facd70",
+      "#b97249",
+      "#f08878",
+      "#f4a07f",
+      "#f2c885",
+      "#ced89c"
+    ],
+    "unknownColors": [],
+    "nonHexFills": [],
+    "paletteSize": 10
+  },
+  {
+    "file": "zhongcan-v1.svg",
+    "bytes": 5192,
+    "parseErrors": [],
+    "symbolId": "icon-zhongcan-v1",
+    "viewBox": "0 0 1024 1024",
+    "useRefs": [
+      "#icon-zhongcan-v1"
+    ],
+    "elements": {
+      "svg": 1,
+      "symbol": 1,
+      "g": 1,
+      "path": 26,
+      "use": 1
+    },
+    "pathCount": 26,
+    "openPathCount": 0,
+    "minPathLen": 40,
+    "maxPathLen": 163,
+    "truncatedLike": [],
+    "declaredFills": [
+      "#d9c8b0",
+      "#e8c58e",
+      "#b97249",
+      "#f8daa8",
+      "#f4a07f",
+      "#f2c885",
+      "#facd70",
+      "#acbb79",
+      "#ced89c",
+      "#f08878",
+      "#e2554a"
+    ],
+    "unknownColors": [],
+    "nonHexFills": [],
+    "paletteSize": 11
+  },
+  {
+    "file": "jiankangcanyin-v1.svg",
+    "bytes": 7019,
+    "parseErrors": [],
+    "symbolId": "icon-jiankangcanyin-v1",
+    "viewBox": "0 0 1024 1024",
+    "useRefs": [
+      "#icon-jiankangcanyin-v1"
+    ],
+    "elements": {
+      "svg": 1,
+      "symbol": 1,
+      "g": 1,
+      "path": 36,
+      "use": 1
+    },
+    "pathCount": 36,
+    "openPathCount": 0,
+    "minPathLen": 40,
+    "maxPathLen": 164,
+    "truncatedLike": [],
+    "declaredFills": [
+      "#d9c8b0",
+      "#e8c58e",
+      "#b97249",
+      "#f8daa8",
+      "#acbb79",
+      "#f2c885",
+      "#7c9450",
+      "#ced89c",
+      "#b3c580",
+      "#f08878",
+      "#e2554a"
+    ],
+    "unknownColors": [],
+    "nonHexFills": [],
+    "paletteSize": 11
+  }
+]

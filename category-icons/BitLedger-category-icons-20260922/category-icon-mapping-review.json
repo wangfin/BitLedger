@@ -1,0 +1,58 @@
+{
+  "meta": {
+    "project": "BitLedger",
+    "task": "B: 生产 category icon 补齐 —— 最终映射审阅（34 条，已批准，SQL 已生成未执行）",
+    "date": "2026-09-23",
+    "status": "APPROVED_34",
+    "scope": "日常账本：32 被未删除账单引用的空 icon 分类 + 2 个分类树所需的空 icon 父分类；不改未引用/已删除分类",
+    "icon_whitelist_source": "web/src/static/iconfont/symbol-iconfont.js (266 symbols)，34 个 icon 全部在库"
+  },
+  "target_count": {
+    "referenced_icon_empty": 32,
+    "plus_tree_parents": 2,
+    "total": 34,
+    "approved_expected_35": "放弃（用户批准：不凑 35，按生产实时数据 34 条口径）"
+  },
+  "mapping_final_34": [
+    { "name": "其他", "type": 1, "parent": "(根)", "icon": "qitazafei", "rule": "批准语义映射(无父普通其他)", "referenced_bills": 3 },
+    { "name": "保险", "type": 1, "parent": "其他", "icon": "baoxian", "rule": "批准语义映射", "referenced_bills": 1 },
+    { "name": "记账鸭", "type": 1, "parent": "(根)", "icon": "zhangben", "rule": "用户批准语义选择", "referenced_bills": 0, "is_tree_parent": true },
+    { "name": "医疗药品", "type": 1, "parent": "记账鸭", "icon": "yao", "rule": "用户批准语义选择", "referenced_bills": 26 },
+    { "name": "餐饮日常", "type": 1, "parent": "记账鸭", "icon": "canyinmeishi", "rule": "批准语义映射", "referenced_bills": 2089 },
+    { "name": "礼物红包", "type": 1, "parent": "记账鸭", "icon": "liwu", "rule": "用户批准语义选择", "referenced_bills": 25 },
+    { "name": "存款", "type": 1, "parent": "记账鸭", "icon": "cunkuan", "rule": "用户批准语义选择", "referenced_bills": 8 },
+    { "name": "汽车交通", "type": 1, "parent": "记账鸭", "icon": "jiaotongchuhang1", "rule": "批准语义映射", "referenced_bills": 446 },
+    { "name": "理发", "type": 1, "parent": "记账鸭", "icon": "xizaomeirong", "rule": "用户批准语义选择", "referenced_bills": 8 },
+    { "name": "转账", "type": 1, "parent": "记账鸭", "icon": "zhuanzhang", "rule": "用户批准语义选择", "referenced_bills": 98 },
+    { "name": "教育学习", "type": 1, "parent": "记账鸭", "icon": "xuexi", "rule": "用户批准语义选择", "referenced_bills": 57 },
+    { "name": "面包蛋糕", "type": 1, "parent": "记账鸭", "icon": "dangao", "rule": "用户批准语义选择", "referenced_bills": 6 },
+    { "name": "居家日常", "type": 1, "parent": "记账鸭", "icon": "qinjujiaju", "rule": "用户批准语义选择", "referenced_bills": 63 },
+    { "name": "群收款", "type": 1, "parent": "记账鸭", "icon": "daiyangshoukuan", "rule": "用户批准语义选择", "referenced_bills": 3 },
+    { "name": "房租水电", "type": 1, "parent": "记账鸭", "icon": "shenghuojiaofei", "rule": "用户批准语义选择", "referenced_bills": 37 },
+    { "name": "还款", "type": 1, "parent": "记账鸭", "icon": "xinyongkahuankuan", "rule": "用户批准语义选择", "referenced_bills": 1 },
+    { "name": "红包", "type": 1, "parent": "记账鸭", "icon": "hongbao", "rule": "批准语义映射", "referenced_bills": 61 },
+    { "name": "粮食", "type": 1, "parent": "宠物", "icon": "chongwu", "rule": "父级非空icon兜底", "referenced_bills": 4 },
+    { "name": "理疗", "type": 1, "parent": "宠物", "icon": "chongwu", "rule": "父级非空icon兜底", "referenced_bills": 3 },
+    { "name": "猫砂", "type": 1, "parent": "宠物", "icon": "chongwu", "rule": "父级非空icon兜底", "referenced_bills": 1 },
+    { "name": "用品", "type": 1, "parent": "宠物", "icon": "chongwu", "rule": "父级非空icon兜底", "referenced_bills": 2 },
+    { "name": "其他", "type": 2, "parent": "收入", "icon": "yinhang", "rule": "父级非空icon兜底", "referenced_bills": 2 },
+    { "name": "优惠", "type": 2, "parent": "收入", "icon": "yinhang", "rule": "父级非空icon兜底", "referenced_bills": 10 },
+    { "name": "红包", "type": 2, "parent": "收入", "icon": "hongbao", "rule": "批准语义映射", "referenced_bills": 74 },
+    { "name": "红包", "type": 2, "parent": "(根)", "icon": "hongbao", "rule": "批准语义映射", "referenced_bills": 0, "is_tree_parent": true },
+    { "name": "淘宝", "type": 2, "parent": "红包", "icon": "gouwu", "rule": "用户批准语义选择", "referenced_bills": 2 },
+    { "name": "微信", "type": 2, "parent": "红包", "icon": "hongbao", "rule": "用户批准语义选择(按父级语义)", "referenced_bills": 112 },
+    { "name": "公共交通", "type": 1, "parent": "出行交通", "icon": "jiaotongchuhang", "rule": "父级非空icon兜底", "referenced_bills": 4 },
+    { "name": "饮料酒水", "type": 1, "parent": "食品餐饮", "icon": "canyinmeishi", "rule": "父级非空icon兜底", "referenced_bills": 4 },
+    { "name": "水果", "type": 1, "parent": "食品餐饮", "icon": "canyinmeishi", "rule": "父级非空icon兜底", "referenced_bills": 6 },
+    { "name": "生鲜食品", "type": 1, "parent": "食品餐饮", "icon": "canyinmeishi", "rule": "父级非空icon兜底", "referenced_bills": 1 },
+    { "name": "休闲零食", "type": 1, "parent": "食品餐饮", "icon": "canyinmeishi", "rule": "父级非空icon兜底", "referenced_bills": 41 },
+    { "name": "盲盒", "type": 1, "parent": "休闲娱乐", "icon": "dianying", "rule": "父级非空icon兜底", "referenced_bills": 2 },
+    { "name": "服饰运动", "type": 1, "parent": "购物消费", "icon": "gouwuxiaofei", "rule": "父级非空icon兜底", "referenced_bills": 1 }
+  ],
+  "note_ji_zhang": "记账鸭候选 zhangben 在库、jizhang 不在库 → 实际选择 zhangben",
+  "verification_notes": [
+    "34 个 icon 全部存在于 symbol-iconfont.js（266 个 symbol），无缺失",
+    "生产全部查询只读，零写入；本阶段未执行生产 UPDATE/备份/发布",
+    "目标分类 create_time 全部为 2026-09-09 10:37:01，至今活跃引用"
+  ]
+}

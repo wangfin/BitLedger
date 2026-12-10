@@ -1,0 +1,317 @@
+[
+  {
+    "file": "banka-v1.svg",
+    "bytes": 4211,
+    "parseErrors": [],
+    "symbolId": "icon-banka-v1",
+    "viewBox": "0 0 1024 1024",
+    "useRefs": [
+      "#icon-banka-v1"
+    ],
+    "elements": {
+      "svg": 1,
+      "symbol": 1,
+      "path": 11,
+      "g": 2,
+      "rect": 15,
+      "use": 1
+    },
+    "pathCount": 11,
+    "openFilled": 0,
+    "openFilledDetail": [],
+    "openStroked": 4,
+    "truncatedLike": 0,
+    "maxPathLen": 114,
+    "declaredFills": [
+      "#d9c8b0",
+      "#4e250f",
+      "#512a14",
+      "#acbb79",
+      "#ced89c",
+      "#7c9450",
+      "#b97249",
+      "#facd70",
+      "#fad384",
+      "#f8daa8",
+      "#f2c885"
+    ],
+    "unknownColors": [],
+    "paletteSize": 11,
+    "hasText": false
+  },
+  {
+    "file": "fenqifukuan-v1.svg",
+    "bytes": 5897,
+    "parseErrors": [],
+    "symbolId": "icon-fenqifukuan-v1",
+    "viewBox": "0 0 1024 1024",
+    "useRefs": [
+      "#icon-fenqifukuan-v1"
+    ],
+    "elements": {
+      "svg": 1,
+      "symbol": 1,
+      "path": 15,
+      "g": 3,
+      "rect": 23,
+      "circle": 4,
+      "use": 1
+    },
+    "pathCount": 15,
+    "openFilled": 0,
+    "openFilledDetail": [],
+    "openStroked": 1,
+    "truncatedLike": 0,
+    "maxPathLen": 134,
+    "declaredFills": [
+      "#d9c8b0",
+      "#512a14",
+      "#f8daa8",
+      "#acbb79",
+      "#7c9450",
+      "#ced89c",
+      "#e0a474",
+      "#f2c885",
+      "#fad384",
+      "#e8c58e",
+      "#f08878"
+    ],
+    "unknownColors": [],
+    "paletteSize": 11,
+    "hasText": false
+  },
+  {
+    "file": "daikuan-v1.svg",
+    "bytes": 5773,
+    "parseErrors": [],
+    "symbolId": "icon-daikuan-v1",
+    "viewBox": "0 0 1024 1024",
+    "useRefs": [
+      "#icon-daikuan-v1"
+    ],
+    "elements": {
+      "svg": 1,
+      "symbol": 1,
+      "path": 19,
+      "g": 4,
+      "rect": 8,
+      "circle": 7,
+      "use": 1
+    },
+    "pathCount": 19,
+    "openFilled": 0,
+    "openFilledDetail": [],
+    "openStroked": 1,
+    "truncatedLike": 0,
+    "maxPathLen": 167,
+    "declaredFills": [
+      "#d9c8b0",
+      "#512a14",
+      "#f8daa8",
+      "#f2c885",
+      "#e0a474",
+      "#fad384",
+      "#e8c58e",
+      "#e2554a",
+      "#f08878",
+      "#acbb79",
+      "#ced89c",
+      "#7c9450",
+      "#facd70"
+    ],
+    "unknownColors": [],
+    "paletteSize": 13,
+    "hasText": false
+  },
+  {
+    "file": "xinyongka-v1.svg",
+    "bytes": 3916,
+    "parseErrors": [],
+    "symbolId": "icon-xinyongka-v1",
+    "viewBox": "0 0 1024 1024",
+    "useRefs": [
+      "#icon-xinyongka-v1"
+    ],
+    "elements": {
+      "svg": 1,
+      "symbol": 1,
+      "path": 8,
+      "g": 2,
+      "rect": 17,
+      "use": 1
+    },
+    "pathCount": 8,
+    "openFilled": 0,
+    "openFilledDetail": [],
+    "openStroked": 2,
+    "truncatedLike": 0,
+    "maxPathLen": 114,
+    "declaredFills": [
+      "#d9c8b0",
+      "#4e250f",
+      "#512a14",
+      "#f08878",
+      "#f4a07f",
+      "#e2554a",
+      "#facd70",
+      "#fad384",
+      "#f8daa8",
+      "#f2c885",
+      "#acbb79",
+      "#ced89c"
+    ],
+    "unknownColors": [],
+    "paletteSize": 12,
+    "hasText": false
+  },
+  {
+    "file": "yuefu-v1.svg",
+    "bytes": 4535,
+    "parseErrors": [],
+    "symbolId": "icon-yuefu-v1",
+    "viewBox": "0 0 1024 1024",
+    "useRefs": [
+      "#icon-yuefu-v1"
+    ],
+    "elements": {
+      "svg": 1,
+      "symbol": 1,
+      "path": 13,
+      "g": 5,
+      "rect": 16,
+      "circle": 6,
+      "use": 1
+    },
+    "pathCount": 13,
+    "openFilled": 0,
+    "openFilledDetail": [],
+    "openStroked": 6,
+    "truncatedLike": 0,
+    "maxPathLen": 141,
+    "declaredFills": [
+      "#d9c8b0",
+      "#512a14",
+      "#f8daa8",
+      "#acbb79",
+      "#7c9450",
+      "#ced89c",
+      "#f2c885",
+      "#e0a474",
+      "#f08878",
+      "#facd70",
+      "#e8c58e",
+      "#fad384"
+    ],
+    "unknownColors": [],
+    "paletteSize": 12,
+    "hasText": false
+  },
+  {
+    "file": "shuzihuobi-v1.svg",
+    "bytes": 4222,
+    "parseErrors": [],
+    "symbolId": "icon-shuzihuobi-v1",
+    "viewBox": "0 0 1024 1024",
+    "useRefs": [
+      "#icon-shuzihuobi-v1"
+    ],
+    "elements": {
+      "svg": 1,
+      "symbol": 1,
+      "path": 20,
+      "circle": 6,
+      "g": 3,
+      "rect": 8,
+      "use": 1
+    },
+    "pathCount": 20,
+    "openFilled": 0,
+    "openFilledDetail": [],
+    "openStroked": 0,
+    "truncatedLike": 0,
+    "maxPathLen": 115,
+    "declaredFills": [
+      "#d9c8b0",
+      "#512a14",
+      "#fad384",
+      "#f2c885",
+      "#f8daa8",
+      "#e2554a",
+      "#f08878",
+      "#f4a07f"
+    ],
+    "unknownColors": [],
+    "paletteSize": 8,
+    "hasText": false
+  },
+  {
+    "file": "zhongxing-qianbao-v1.svg",
+    "bytes": 3867,
+    "parseErrors": [],
+    "symbolId": "icon-zhongxing-qianbao-v1",
+    "viewBox": "0 0 1024 1024",
+    "useRefs": [
+      "#icon-zhongxing-qianbao-v1"
+    ],
+    "elements": {
+      "svg": 1,
+      "symbol": 1,
+      "path": 14,
+      "g": 3,
+      "rect": 2,
+      "circle": 3,
+      "use": 1
+    },
+    "pathCount": 14,
+    "openFilled": 0,
+    "openFilledDetail": [],
+    "openStroked": 3,
+    "truncatedLike": 0,
+    "maxPathLen": 167,
+    "declaredFills": [
+      "#d9c8b0",
+      "#512a14",
+      "#f8daa8",
+      "#a98a62",
+      "#e0a474"
+    ],
+    "unknownColors": [],
+    "paletteSize": 5,
+    "hasText": false
+  },
+  {
+    "file": "zhongxing-kabao-v1.svg",
+    "bytes": 3125,
+    "parseErrors": [],
+    "symbolId": "icon-zhongxing-kabao-v1",
+    "viewBox": "0 0 1024 1024",
+    "useRefs": [
+      "#icon-zhongxing-kabao-v1"
+    ],
+    "elements": {
+      "svg": 1,
+      "symbol": 1,
+      "path": 9,
+      "g": 2,
+      "rect": 6,
+      "circle": 2,
+      "use": 1
+    },
+    "pathCount": 9,
+    "openFilled": 0,
+    "openFilledDetail": [],
+    "openStroked": 0,
+    "truncatedLike": 0,
+    "maxPathLen": 114,
+    "declaredFills": [
+      "#d9c8b0",
+      "#512a14",
+      "#a98a62",
+      "#e0a474",
+      "#f8daa8"
+    ],
+    "unknownColors": [],
+    "paletteSize": 5,
+    "hasText": false
+  }
+]

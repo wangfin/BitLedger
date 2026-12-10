@@ -30,3 +30,18 @@ api/src/main/resources/application-prod.yaml
 Thumbs.db
 /记账鸭-20260816172915.xls
 /一木记账账单_0816172211.xls
+
+# 构建解包产物（BOOT-INF 来自 jar 解包，非源码）
+BOOT-INF/
+
+# 临时/调试产物
+*.err
+/0
+web-compare.json.txt
+
+# 生产数据导入工作目录（含真实账单与口令，绝不入仓）
+category-icons/BitLedger-import-*/
+
+# 根目录兼容桩（内容为真实对账金额且编码损坏，正文在 docs/ 下）
+/上线部署文档.md
+/开发功能记录.md

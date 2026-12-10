@@ -1,0 +1,54 @@
+[
+  {
+    "file": "qiche-v1.svg",
+    "readyState": "complete",
+    "rootTag": "svg",
+    "symbolId": "icon-qiche-v1",
+    "useHref": "#icon-qiche-v1",
+    "bbox": {
+      "x": 28.1,
+      "y": 319.2,
+      "w": 995.5,
+      "h": 641.8
+    }
+  },
+  {
+    "file": "xunihuobi-v1.svg",
+    "readyState": "complete",
+    "rootTag": "svg",
+    "symbolId": "icon-xunihuobi-v1",
+    "useHref": "#icon-xunihuobi-v1",
+    "bbox": {
+      "x": 98,
+      "y": 16,
+      "w": 916,
+      "h": 915.4
+    }
+  },
+  {
+    "file": "zhongcan-v1.svg",
+    "readyState": "complete",
+    "rootTag": "svg",
+    "symbolId": "icon-zhongcan-v1",
+    "useHref": "#icon-zhongcan-v1",
+    "bbox": {
+      "x": 28.6,
+      "y": 155.8,
+      "w": 966.7,
+      "h": 803.4
+    }
+  },
+  {
+    "file": "jiankangcanyin-v1.svg",
+    "readyState": "complete",
+    "rootTag": "svg",
+    "symbolId": "icon-jiankangcanyin-v1",
+    "useHref": "#icon-jiankangcanyin-v1",
+    "bbox": {
+      "x": 19.2,
+      "y": 149.1,
+      "w": 985.6,
+      "h": 837.3
+    }
+  }
+]

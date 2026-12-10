@@ -1,0 +1,115 @@
+{
+  "manifest_version": "9.1",
+  "task": "B: 生产 category icon 补齐（V8.1 run 脚本完成，供 Reviewer 复审；生产 UPDATE/发布未执行）",
+  "status": "SQL_V8_1_READY_FOR_REVIEW",
+  "date": "2026-09-24",
+  "review_round": 9,
+  "v8_1_changes": [
+    "1) 权限门禁改数字 mode：GNU stat %a 输出 + 八进制位判断 (8#$mode & 8#22) != 0 即 FATAL（组/他写拒绝）；兼容 3/4 位 mode（生产实测 %a 输出 644 通过）；输入校验 ^[0-7]{3,4}$，非法 mode 拒绝",
+    "2) 其余 V8 逻辑全部保留：SQL 删除仅全流程成功(FINAL_STATUS=0+后端恢复)后；失败保留 SQL 报告路径/SHA；所有 sudo mysql 显式 --protocol=socket；SHA/regular/非软链/owner 核对后立即执行"
+  ],
+  "approval": {
+    "basis": "用户批准：仅修 V8 权限位阻断（数字 mode 八进制判断），不改 SQL/映射/login"
+  },
+  "files": [
+    {
+      "name": "category_icon_fix_prod.sql",
+      "sha256": "EBCE4BED8FC3C0AE3DCD893B71D8BF1D44EE8E3746FA5CEDEF17E912BEC58AE5",
+      "purpose": "最终生产 SQL（未改）：34 条精确目标、单事务、临时映射表、icon 白名单、FOR UPDATE、精确组成断言、指纹SHA-256、仅 SET icon、COMMIT_OK",
+      "sensitive": "partial (SQL 内含生产目标 ID，报告不输出)"
+    },
+    {
+      "name": "category_icon_fix_run.sh",
+      "sha256": "EA2FA48312C483E9395E5A39C812D9C1C5974932DE34CBAC4CD9079CCEBF46C3",
+      "purpose": "受控执行脚本 V8.1：数字 mode 八进制权限门禁((8#$mode&8#22)!=0 FATAL)；SQL 删除仅全流程成功后；失败保留 SQL；sudo mysql 显式 --protocol=socket；SHA/regular/非软链/owner 核对后立即执行",
+      "sensitive": "no"
+    },
+    {
+      "name": "category-icon-mapping-review.json",
+      "sha256": "A17A0CFE1F57B61E85F972DD5AB9381EF7AB750031CDD9BDA1787074EC9B4D7E",
+      "purpose": "脱敏映射审阅（34 条最终映射；无 ID/用户/账单明细）",
+      "sensitive": "no"
+    },
+    {
+      "name": "manifest.json",
+      "sha256": "",
+      "purpose": "本清单（V9.1）：V8.1 权限门禁修复记录、SHA、演练记录",
+      "sensitive": "no"
+    },
+    {
+      "name": "rehearsal/rehearsal_commit.sql",
+      "sha256": "EBCE4BED8FC3C0AE3DCD893B71D8BF1D44EE8E3746FA5CEDEF17E912BEC58AE5",
+      "purpose": "本地演练：COMMIT 路径（= 最终 SQL 同构，COMMIT_OK）",
+      "sensitive": "no"
+    },
+    {
+      "name": "rehearsal/rehearsal_31plus3.sql",
+      "sha256": "ABF9EA18B04AEFB0A2C6AF1566B7A12C04DFC4B78670622351CE7F786D92F864",
+      "purpose": "本地演练：31+3 组成断言失败（断言3a → ERROR → EXIT=1 → 回滚）",
+      "sensitive": "no"
+    },
+    {
+      "name": "rehearsal/rehearsal_rollback.sql",
+      "sha256": "F882ED02C5316B9EA0B9AB8C19B5B0000ACDFB2E636B48DA90002CCD298877B7",
+      "purpose": "本地演练：断言失败路径",
+      "sensitive": "no"
+    },
+    {
+      "name": "rehearsal/rehearsal_post_update_failure.sql",
+      "sha256": "C48D684BD1B8655728A01F390F7A637FA4C8A2842930E69F8F05E06AE179EA69",
+      "purpose": "本地演练：UPDATE 后断言失败（整体回滚）",
+      "sensitive": "no"
+    },
+    {
+      "name": "rehearsal/rehearsal_explicit_rollback.sql",
+      "sha256": "B0BD9526EE52D09812C67DB24C95F9C85E007B3A5E336083FEC71FFB688A0560",
+      "purpose": "本地演练：显式 ROLLBACK 路径",
+      "sensitive": "no"
+    }
+  ],
+  "icon_distribution": {
+    "total_targets": 34,
+    "referenced_direct": 32,
+    "tree_parents": 2,
+    "by_icon": {
+      "canyinmeishi": 5, "hongbao": 4, "chongwu": 4, "yinhang": 2,
+      "baoxian": 1, "qitazafei": 1, "zhangben": 1, "yao": 1, "liwu": 1,
+      "gouwu": 1, "jiaotongchuhang": 1, "cunkuan": 1, "jiaotongchuhang1": 1,
+      "xizaomeirong": 1, "dianying": 1, "zhuanzhang": 1, "xuexi": 1,
+      "dangao": 1, "qinjujiaju": 1, "daiyangshoukuan": 1, "shenghuojiaofei": 1,
+      "xinyongkahuankuan": 1, "gouwuxiaofei": 1
+    },
+    "whitelist_count": 23,
+    "all_in_icon_lib": true
+  },
+  "production_facts": {
+    "target_ledger": "日常",
+    "target_ledger_id": 2092527586858618882,
+    "prod_mode_gate_test": "生产只读安全检查实测：SQL /tmp mode=%a 输出 644（3位，bash 8#644 兼容）→ ALLOW；SHA OK；sudo socket OK；A=32/B=2 数据未变；后端 active/48080",
+    "tmp_sql_prod_state": "root、regular file、非软链、mode 644、SHA=EBCE4BED"
+  },
+  "backup_and_rollback_strategy": {
+    "backup": "停后端后（停写态）mysqldump --no-tablespaces --skip-extended-insert + sha256sum + dump 行数=停写态 COUNT + sudo root socket 临时验证库无 force 恢复 COUNT 比对 + DROP",
+    "backups_kept": [
+      "category-icon-B-20260924-20260924-010749.sql (sha256 206b99d9...)",
+      "category-icon-B-20260924-20260924-065232.sql (sha256 889af8fc...)",
+      "下次执行生成新停写态备份"
+    ],
+    "rollback_scope": "备份回滚只恢复 34 个目标 icon，不覆盖整表",
+    "post_commit_failure": "已 COMMIT 后验收失败 → 不自动整表恢复，停止并报告（人工裁决）"
+  },
+  "rehearsal_results_v8_1": {
+    "mode_0600": "ALLOW → 全成功 → exit=0 → SQL 文件删除",
+    "mode_0640": "ALLOW → 全成功 → exit=0",
+    "mode_0644": "ALLOW → 全成功 → exit=0",
+    "mode_0660": "REJECT (8#660&8#22=16≠0) → FATAL → exit=1 → 文件保留",
+    "mode_0664": "REJECT (16) → FATAL → exit=1 → 文件保留",
+    "mode_0666": "REJECT (18) → FATAL → exit=1 → 文件保留",
+    "mode_0622": "REJECT (18) → FATAL → exit=1 → 文件保留",
+    "mode_invalid": "mode='0x44' 非 [0-7]{3,4} → FATAL → exit=1",
+    "sudo_sql_fail": "root SQL 退出码非零 → 保留 SQL 报告路径/SHA → exit=1",
+    "sql_sha_mismatch": "SHA 不匹配 → FATAL 拒绝 → exit=1",
+    "bash_n": "本地 0 + 生产 PROD_BASH_N_OK"
+  },
+  "note": "本 manifest 不含自引用 SHA 字段；各文件 SHA 以交付目录 sha256sum 输出为准。文件 UTF-8 无 BOM，JSON 可解析。生产 /tmp 已同步 V8.1 run 脚本（bash -n 通过）与 SQL（mode 644 满足门禁）。"
+}

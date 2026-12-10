@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- yuefu v1（2026-12-10 第二批候选草稿，待用户目检，未接入）
+       语义：月度信贷 / 月付——月历页（鼠尾草抬头 + 奶油格）+ 一枚叠加在右下角的「时钟面」金币（月度账期）。
+       不画美团或任何品牌标识，不使用袋鼠等品牌元素，无字母无数字（抬头/格子内容为抽象色块）。
+       风格：鼠尾草 + 奶油主调，暖棕轮廓、亮/中/暗分层、略歪手绘边缘。 -->
+  <symbol id="icon-yuefu-v1" viewBox="0 0 1024 1024">
+    <!-- 地面柔和投影 -->
+    <path d="M140 884 C 330 862 706 860 890 878 C 952 886 942 910 860 918 C 668 934 306 932 158 912 C 106 906 108 890 140 884 Z" fill="#D9C8B0" opacity="0.5"/>
+
+    <g transform="translate(512 512) scale(1.05) translate(-512 -512)">
+    <g transform="rotate(-4 440 520)">
+      <!-- 装订环 -->
+      <rect x="212" y="168" width="26" height="86" rx="13" fill="#512A14"/>
+      <rect x="596" y="168" width="26" height="86" rx="13" fill="#512A14"/>
+      <!-- 月历底板（暖棕轮廓） -->
+      <path d="M172 208 Q 130 208 130 250 V 796 Q 130 838 172 838 H 716 Q 758 838 758 796 V 250 Q 758 208 716 208 Z" fill="#512A14"/>
+      <path d="M176 220 Q 142 220 142 254 V 792 Q 142 826 176 826 H 712 Q 746 826 746 792 V 254 Q 746 220 712 220 Z" fill="#F8DAA8"/>
+
+      <!-- 鼠尾草抬头带 -->
+      <path d="M146 226 H 742 V 330 H 146 Z" fill="#ACBB79"/>
+      <path d="M146 330 H 742 V 340 H 146 Z" fill="#7C9450" opacity="0.5"/>
+      <rect x="180" y="256" width="188" height="44" rx="16" fill="#F8DAA8"/>
+      <rect x="392" y="256" width="112" height="44" rx="16" fill="#CED89C"/>
+
+      <!-- 月历格：3×2（一格珊瑚 = 还款日） -->
+      <rect x="176" y="372" width="150" height="180" rx="22" fill="#F2C885" stroke="#B97249" stroke-width="6"/>
+      <rect x="376" y="372" width="150" height="180" rx="22" fill="#F2C885" stroke="#B97249" stroke-width="6"/>
+      <rect x="576" y="372" width="150" height="180" rx="22" fill="#F2C885" stroke="#B97249" stroke-width="6"/>
+      <rect x="176" y="592" width="150" height="180" rx="22" fill="#F2C885" stroke="#B97249" stroke-width="6"/>
+      <rect x="576" y="592" width="150" height="180" rx="22" fill="#F2C885" stroke="#B97249" stroke-width="6"/>
+
+      <!-- 每格内的抽象「日期」短线（非数字） -->
+      <g fill="#E0A474">
+        <rect x="198" y="396" width="54" height="18" rx="8"/>
+        <rect x="398" y="396" width="54" height="18" rx="8"/>
+        <rect x="598" y="396" width="54" height="18" rx="8"/>
+        <rect x="198" y="616" width="54" height="18" rx="8"/>
+        <rect x="598" y="616" width="54" height="18" rx="8"/>
+      </g>
+
+      <!-- 高亮格（珊瑚，压在格位上） -->
+      <rect x="376" y="592" width="150" height="180" rx="22" fill="#F08878" stroke="#512A14" stroke-width="8"/>
+      <rect x="404" y="620" width="60" height="20" rx="9" fill="#F8DAA8"/>
+      <circle cx="451" cy="706" r="26" fill="#F8DAA8" opacity="0.9"/>
+    </g>
+
+    <!-- ===== 时钟面金币（前层，月度账期语义） ===== -->
+    <g transform="rotate(-6 736 756)">
+      <circle cx="736" cy="756" r="170" fill="#512A14"/>
+      <circle cx="736" cy="756" r="152" fill="#FACD70"/>
+      <!-- 币面亮/暗分层 -->
+      <path d="M 736 604 C 820 604 884 668 884 752 C 884 838 820 900 736 900 C 700 900 668 890 640 872 C 720 878 790 822 794 738 C 796 686 776 640 736 604 Z" fill="#E8C58E"/>
+      <path d="M 588 756 C 588 672 652 610 736 608 C 664 628 612 688 610 756 Z" fill="#FAD384"/>
+      <circle cx="736" cy="756" r="110" fill="none" stroke="#B97249" stroke-width="12" opacity="0.7"/>
+
+      <!-- 表针（暖棕）：时针指上、分针指右 -->
+      <path d="M 730 756 V 682" fill="none" stroke="#512A14" stroke-width="22" stroke-linecap="round"/>
+      <path d="M 736 762 H 812" fill="none" stroke="#512A14" stroke-width="18" stroke-linecap="round"/>
+      <circle cx="736" cy="756" r="26" fill="#F08878" stroke="#512A14" stroke-width="8"/>
+      <circle cx="736" cy="756" r="9" fill="#F8DAA8"/>
+      <!-- 刻度（四向短线，非数字） -->
+      <g stroke="#B97249" stroke-width="10" stroke-linecap="round" opacity="0.8">
+        <path d="M 736 668 V 690"/>
+        <path d="M 736 822 V 844"/>
+        <path d="M 648 756 H 670"/>
+        <path d="M 802 756 H 824"/>
+      </g>
+    </g>
+    </g>
+  </symbol>
+  <use href="#icon-yuefu-v1" x="0" y="0" width="1024" height="1024"/>
+</svg>

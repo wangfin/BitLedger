@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- zhongxing-kabao v1（2026-12-10 第二批候选草稿，待用户目检，未接入；中性占位备选用）
+       语义：「未指定 / 待核」的自定义卡包——素色卡套 + 一张低调卡 + 一个虚线空位（还缺一张卡）。
+       无字母无数字，虚线空位只表示「空槽」，不构成任何卡品牌/卡组织标识。
+       中性调只取家族既有米棕（#D9C8B0 / #A98A62 / #AABA79 / #E0A474），不新增色值。 -->
+  <symbol id="icon-zhongxing-kabao-v1" viewBox="0 0 1024 1024">
+    <!-- 地面柔和投影 -->
+    <path d="M150 866 C 330 846 700 844 884 862 C 944 870 934 894 854 902 C 666 918 316 916 168 898 C 116 892 118 874 150 866 Z" fill="#D9C8B0" opacity="0.5"/>
+
+    <g transform="translate(512 512) scale(1.06) translate(-512 -512)">
+    <g transform="rotate(-4 500 560)">
+      <!-- 后面一张卡（低调哑色，露出上半截；被卡套前片遮挡下缘） -->
+      <path d="M 300 236 Q 300 208 328 208 H 700 Q 728 208 728 236 V 470 H 300 Z" fill="#512A14"/>
+      <path d="M 312 244 Q 312 220 336 220 H 692 Q 716 220 716 244 V 462 H 312 Z" fill="#A98A62"/>
+      <rect x="352" y="268" width="140" height="34" rx="12" fill="#D9C8B0"/>
+      <rect x="352" y="318" width="212" height="22" rx="9" fill="#D9C8B0" opacity="0.7"/>
+      <circle cx="656" cy="330" r="26" fill="#D9C8B0" opacity="0.8"/>
+
+      <!-- 卡套底板 -->
+      <path d="M 250 396 Q 250 366 280 366 H 772 Q 802 366 802 396 V 782 Q 802 816 768 816 H 284 Q 250 816 250 782 Z" fill="#512A14"/>
+      <path d="M 262 404 Q 262 378 290 378 H 762 Q 790 378 790 404 V 774 Q 790 804 760 804 H 292 Q 262 804 262 774 Z" fill="#D9C8B0"/>
+
+      <!-- 前片（卡套口，带拇指缺口） -->
+      <path d="M 262 520 H 790 V 774 Q 790 804 760 804 H 292 Q 262 804 262 774 Z" fill="#E0A474" opacity="0.55"/>
+      <path d="M 262 520 H 790 V 774 Q 790 804 760 804 H 292 Q 262 804 262 774 Z" fill="none" stroke="#512A14" stroke-width="10" stroke-linejoin="round"/>
+      <!-- 拇指缺口 -->
+      <path d="M 470 520 C 470 552 492 574 524 574 C 556 574 578 552 578 520 Z" fill="#D9C8B0" stroke="#512A14" stroke-width="8" stroke-linejoin="round"/>
+
+      <!-- 空位（虚线槽：还缺一张卡，语义「待核 / 未指定」） -->
+      <rect x="326" y="606" width="400" height="150" rx="26" fill="#F8DAA8" opacity="0.55"/>
+      <rect x="326" y="606" width="400" height="150" rx="26" fill="none" stroke="#A98A62" stroke-width="9" stroke-dasharray="28 20"/>
+      <rect x="356" y="644" width="112" height="24" rx="10" fill="#A98A62" opacity="0.4"/>
+      <rect x="356" y="686" width="196" height="20" rx="9" fill="#A98A62" opacity="0.3"/>
+
+      <!-- 右侧锁扣带（素色 + 暗扣） -->
+      <path d="M 742 470 H 782 V 604 H 742 Z" fill="#A98A62" stroke="#512A14" stroke-width="9" stroke-linejoin="round"/>
+      <circle cx="762" cy="536" r="18" fill="#D9C8B0" stroke="#512A14" stroke-width="7"/>
+    </g>
+    </g>
+  </symbol>
+  <use href="#icon-zhongxing-kabao-v1" x="0" y="0" width="1024" height="1024"/>
+</svg>

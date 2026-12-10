@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- xinyongka v1（2026-12-10 第二批候选草稿，待用户目检，未接入）
+       语义：通用「信用卡」，信贷语义（凸印卡号位 + 卡面），与 banka-v1（借记卡：磁条 + 银行立面）区分。
+       不画任何卡组织/银行品牌标识，凸印位用等高抽象色块，不写数字、无字母。
+       风格：珊瑚暖棕卡面 + 奶油凸印 + 金色芯片 + 鼠尾草小标；暖棕轮廓、亮/中/暗三档、倾斜方向与 banka-v1 相反。 -->
+  <symbol id="icon-xinyongka-v1" viewBox="0 0 1024 1024">
+    <!-- 地面柔和投影 -->
+    <path d="M150 872 C 330 852 706 850 884 868 C 946 876 936 900 856 908 C 668 924 316 922 176 904 C 122 898 124 880 150 872 Z" fill="#D9C8B0" opacity="0.5"/>
+
+    <g transform="rotate(5 512 512)">
+      <!-- 卡体厚度 + 暖棕轮廓 -->
+      <rect x="76" y="256" width="872" height="540" rx="66" fill="#4E250F"/>
+      <rect x="76" y="242" width="872" height="540" rx="66" fill="#512A14"/>
+      <!-- 珊瑚卡面 -->
+      <rect x="96" y="262" width="832" height="500" rx="50" fill="#F08878"/>
+
+      <!-- 亮部（左上）与暗部（右下），略不规则 -->
+      <path d="M146 262 C 320 248 560 246 740 252 C 580 272 340 278 158 300 C 130 302 126 280 146 262 Z" fill="#F4A07F"/>
+      <path d="M96 704 C 320 730 660 732 928 702 L 928 714 C 928 744 906 762 878 762 L 146 762 C 118 762 96 744 96 714 Z" fill="#E2554A" opacity="0.85"/>
+
+      <!-- 金色芯片（左上，与 banka-v1 芯片位置/朝向略异） -->
+      <path d="M172 452 Q 174 444 184 444 H 330 Q 340 444 341 454 L 344 566 Q 345 576 335 577 H 185 Q 175 577 174 567 Z" fill="#512A14"/>
+      <path d="M180 458 Q 182 452 190 452 H 324 Q 333 452 334 460 L 337 560 Q 338 568 329 569 H 191 Q 182 569 181 561 Z" fill="#FACD70"/>
+      <path d="M180 458 Q 182 452 190 452 H 324 Q 292 462 252 464 H 190 Q 182 464 181 472 Z" fill="#FAD384"/>
+      <path d="M208 452 V 569 M 252 452 V 569 M 296 452 V 569" fill="none" stroke="#B97249" stroke-width="9" stroke-linecap="round" opacity="0.8"/>
+      <path d="M184 510 H 332" fill="none" stroke="#B97249" stroke-width="8" stroke-linecap="round" opacity="0.55"/>
+
+      <!-- 凸印卡号位：4 组等宽色块（下方留深色投影边，形成「凸起」层次；不构成任何数字） -->
+      <g>
+        <rect x="176" y="628" width="120" height="40" rx="12" fill="#E2554A"/>
+        <rect x="176" y="620" width="120" height="40" rx="12" fill="#F8DAA8"/>
+        <rect x="336" y="628" width="120" height="40" rx="12" fill="#E2554A"/>
+        <rect x="336" y="620" width="120" height="40" rx="12" fill="#F8DAA8"/>
+        <rect x="496" y="628" width="120" height="40" rx="12" fill="#E2554A"/>
+        <rect x="496" y="620" width="120" height="40" rx="12" fill="#F8DAA8"/>
+        <rect x="656" y="628" width="120" height="40" rx="12" fill="#E2554A"/>
+        <rect x="656" y="620" width="120" height="40" rx="12" fill="#F8DAA8"/>
+      </g>
+      <!-- 持卡人/有效期抽象短线（仅色块，无字） -->
+      <rect x="176" y="700" width="210" height="24" rx="10" fill="#F2C885"/>
+      <rect x="420" y="700" width="96" height="24" rx="10" fill="#F2C885" opacity="0.85"/>
+
+      <!-- 右下鼠尾草小标（抽象几何块，非卡组织标识） -->
+      <rect x="740" y="676" width="112" height="56" rx="20" fill="#ACBB79" stroke="#512A14" stroke-width="7"/>
+      <rect x="770" y="694" width="52" height="20" rx="9" fill="#CED89C"/>
+
+      <!-- 右上全息片（抽象色块，非卡组织标识） -->
+      <rect x="778" y="292" width="98" height="98" rx="28" fill="#F8DAA8" transform="rotate(6 827 341)"/>
+      <rect x="806" y="320" width="42" height="42" rx="12" fill="#ACBB79" transform="rotate(6 827 341)"/>
+    </g>
+  </symbol>
+  <use href="#icon-xinyongka-v1" x="0" y="0" width="1024" height="1024"/>
+</svg>
