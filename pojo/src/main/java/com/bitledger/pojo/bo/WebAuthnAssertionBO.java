@@ -15,4 +15,7 @@ public class WebAuthnAssertionBO {
     @NotBlank(message = "设备验证结果不能为空")
     private String credentialJson;
 
+    /** 浏览器是否支持跨标签认证锁；缺省关闭普通会话恢复。 */
+    private Boolean recoverySupported;
+
 }

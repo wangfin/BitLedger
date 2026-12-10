@@ -3,6 +3,8 @@ package com.bitledger.controller;
 import com.bitledger.pojo.Wallet;
 import com.bitledger.pojo.bo.WalletBO;
 import com.bitledger.pojo.bo.WalletPageBO;
+import com.bitledger.pojo.bo.WalletScopeBO;
+import com.bitledger.pojo.vo.WalletAssetScopeVO;
 import com.bitledger.pojo.vo.WalletAssetSummaryVO;
 import com.bitledger.pojo.vo.WalletVO;
 import com.bitledger.service.WalletService;
@@ -77,6 +79,15 @@ public class WalletController {
     @Operation(summary = "获得钱包资产汇总")
     public WalletAssetSummaryVO getAssetSummary(@RequestParam("ledgerId") Long ledgerId) {
         return walletService.getAssetSummary(ledgerId);
+    }
+
+    /**
+     * 多账本资产分组当前快照（POST 纯只读；按账本分组，不返回跨账本净资产总数）
+     */
+    @PostMapping("/asset-summary/scope")
+    @Operation(summary = "获得多账本资产分组当前快照（不返回跨账本净资产总数）")
+    public WalletAssetScopeVO getAssetScope(@Valid @RequestBody WalletScopeBO scopeBO) {
+        return walletService.getAssetScope(scopeBO);
     }
 
 }

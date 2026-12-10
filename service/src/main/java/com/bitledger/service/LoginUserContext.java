@@ -26,9 +26,19 @@ public class LoginUserContext {
          */
         private final String username;
 
+        /**
+         * 普通登录会话编号（JWT 载荷 sid；旧无状态 token 为 null）
+         */
+        private final String sid;
+
         public LoginUser(Long userId, String username) {
+            this(userId, username, null);
+        }
+
+        public LoginUser(Long userId, String username, String sid) {
             this.userId = userId;
             this.username = username;
+            this.sid = sid;
         }
 
         public Long getUserId() {
@@ -37,6 +47,10 @@ public class LoginUserContext {
 
         public String getUsername() {
             return username;
+        }
+
+        public String getSid() {
+            return sid;
         }
     }
 

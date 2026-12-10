@@ -40,6 +40,18 @@ public interface DeviceSessionMapper extends BaseMapperX<DeviceSession> {
     int revoke(@Param("id") Long id, @Param("userId") Long userId);
 
     /**
+     * 条件撤销仍指向旧 secretHash 的活动会话，避免旧快照撤销已轮换设备。
+     * @param id 设备会话编号
+     * @param userId 所属用户
+     * @param secretHash 当前 Cookie 派生哈希
+     * @return 影响行数；仅当前活动版本匹配时为 1
+     */
+    @Update("UPDATE system_device_session SET revoked_time = now(), update_time = now() "
+            + "WHERE id = #{id} AND user_id = #{userId} AND secret_hash = #{secretHash} "
+            + "AND deleted = 0 AND revoked_time IS NULL")
+    int revokeIfActiveHash(@Param("id") Long id, @Param("userId") Long userId, @Param("secretHash") String secretHash);
+
+    /**
      * 逻辑撤销某用户全部会话（关闭设备验证）：写撤销时间
      *
      * @param userId 用户编号

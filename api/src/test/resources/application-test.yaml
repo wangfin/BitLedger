@@ -1,0 +1,47 @@
+spring:
+  datasource:
+    dynamic:
+      primary: master
+      strict: false
+      datasource:
+        master:
+          url: jdbc:mysql://127.0.0.1:3317/bitledger_batch_it?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+          username: root
+          password:
+          driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      database: 0
+      password:
+      timeout: 500ms
+      lettuce:
+        pool:
+          max-active: 1
+          max-idle: 1
+          min-idle: 0
+          max-wait: 100ms
+
+bitledger:
+  bill-batch:
+    enabled: true
+    autonomous-enabled: true
+    fast-apply-enabled: true
+    unknown-type-exception-enabled: true
+    structured-enabled: true
+  mcp:
+    enabled: false
+  ai:
+    enabled: false
+  webauthn:
+    enabled: false
+  login-session:
+    enabled: false
+  security:
+    captcha-enabled: false
+
+logging:
+  level:
+    com.bitledger: warn
+    com.bitledger.mapper: warn

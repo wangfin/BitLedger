@@ -18,6 +18,7 @@ import com.bitledger.pojo.vo.RecurringRuleVO;
 import com.bitledger.service.BillService;
 import com.bitledger.service.LedgerService;
 import com.bitledger.service.LoginUserContext;
+import com.bitledger.service.WechatWalletMergeMapping;
 import com.bitledger.service.LoginUserContext.LoginUser;
 import com.bitledger.service.RecurringRuleService;
 import com.bitledger.utils.ServiceExceptionUtil;
@@ -268,6 +269,10 @@ public class RecurringRuleServiceImpl implements RecurringRuleService {
         Wallet wallet = walletMapper.selectById(walletId);
         if (wallet == null || !Objects.equals(wallet.getLedgerId(), ledgerId)) {
             throw ServiceExceptionUtil.exception(ErrorCodeConstants.RECURRING_RULE_WALLET_CATEGORY_MISMATCH);
+        }
+        // 仅本方案已归档的旧微信钱包拒绝新周期规则；其它停用钱包保持原基线
+        if (WechatWalletMergeMapping.isArchivedSource(ledgerId, wallet.getId(), wallet.getStatus())) {
+            throw ServiceExceptionUtil.exception(ErrorCodeConstants.WALLET_ARCHIVED);
         }
         Category category = categoryMapper.selectById(categoryId);
         if (category == null

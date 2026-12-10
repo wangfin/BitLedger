@@ -1,6 +1,7 @@
 package com.bitledger.config;
 
 import com.bitledger.service.JwtUtils;
+import com.bitledger.service.LoginSessionService;
 import com.bitledger.service.LoginUserContext;
 import com.bitledger.service.LoginUserContext.LoginUser;
 import com.bitledger.service.UserService;
@@ -16,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -28,6 +31,7 @@ class AuthInterceptorTest {
     private AuthInterceptor interceptor;
     private JwtUtils jwtUtils;
     private UserService userService;
+    private LoginSessionService loginSessionService;
     private HttpServletRequest request;
     private HttpServletResponse response;
 
@@ -36,9 +40,11 @@ class AuthInterceptorTest {
         interceptor = new AuthInterceptor();
         jwtUtils = Mockito.mock(JwtUtils.class);
         userService = Mockito.mock(UserService.class);
+        loginSessionService = Mockito.mock(LoginSessionService.class);
         ObjectMapper objectMapper = new ObjectMapper();
         inject(interceptor, "jwtUtils", jwtUtils);
         inject(interceptor, "userService", userService);
+        inject(interceptor, "loginSessionService", loginSessionService);
         inject(interceptor, "objectMapper", objectMapper);
         request = Mockito.mock(HttpServletRequest.class);
         response = Mockito.mock(HttpServletResponse.class);
@@ -122,4 +128,74 @@ class AuthInterceptorTest {
         assertTrue(allowed);
         assertEquals(Long.valueOf(7L), LoginUserContext.getUserId(), "放行后应写入当前登录用户");
     }
+
+    // ==================== 带 sid 的 JWT：服务端会话校验（V2） ====================
+
+    private LoginSessionService.SessionPrincipal principal(long userId, String username, String sid) {
+        LoginSessionService.SessionPrincipal p = new LoginSessionService.SessionPrincipal();
+        p.setUserId(userId);
+        p.setUsername(username);
+        p.setSid(sid);
+        return p;
+    }
+
+    @Test
+    void preHandle_sidValid_sessionServiceAllows_andSkipsLegacyCheck() throws Exception {
+        LoginUser loginUser = new LoginUser(7L, "alice", "sid-1");
+        when(request.getHeader("Authorization")).thenReturn("Bearer tok");
+        when(jwtUtils.parseToken("tok")).thenReturn(loginUser);
+        when(loginSessionService.isEnabled()).thenReturn(true);
+        when(loginSessionService.validateAndTouch("sid-1")).thenReturn(principal(7L, "alice", "sid-1"));
+
+        assertTrue(interceptor.preHandle(request, response, null));
+        assertEquals(Long.valueOf(7L), LoginUserContext.getUserId());
+        verify(userService, never()).isUserEnabled(Mockito.any());
+    }
+
+    @Test
+    void preHandle_sidRevokedOrExpired_returns401() throws Exception {
+        LoginUser loginUser = new LoginUser(7L, "alice", "sid-2");
+        when(request.getHeader("Authorization")).thenReturn("Bearer tok");
+        when(jwtUtils.parseToken("tok")).thenReturn(loginUser);
+        when(loginSessionService.isEnabled()).thenReturn(true);
+        when(loginSessionService.validateAndTouch("sid-2")).thenReturn(null);
+
+        assertFalse(interceptor.preHandle(request, response, null));
+        assertNull(LoginUserContext.get());
+    }
+
+    @Test
+    void preHandle_sidFeatureDisabled_returns401_noDowngrade() throws Exception {
+        LoginUser loginUser = new LoginUser(7L, "alice", "sid-3");
+        when(request.getHeader("Authorization")).thenReturn("Bearer tok");
+        when(jwtUtils.parseToken("tok")).thenReturn(loginUser);
+        when(loginSessionService.isEnabled()).thenReturn(false);
+
+        assertFalse(interceptor.preHandle(request, response, null));
+        verify(userService, never()).isUserEnabled(Mockito.any());
+    }
+
+    @Test
+    void preHandle_sidBlankClaim_notDowngradedToLegacy_returns401() throws Exception {
+        LoginUser loginUser = new LoginUser(7L, "alice", "");
+        when(request.getHeader("Authorization")).thenReturn("Bearer tok");
+        when(jwtUtils.parseToken("tok")).thenReturn(loginUser);
+        when(loginSessionService.isEnabled()).thenReturn(true);
+        when(loginSessionService.validateAndTouch("")).thenReturn(null);
+
+        assertFalse(interceptor.preHandle(request, response, null));
+        verify(userService, never()).isUserEnabled(Mockito.any());
+    }
+
+    @Test
+    void preHandle_sidSessionUserMismatch_returns401() throws Exception {
+        LoginUser loginUser = new LoginUser(7L, "alice", "sid-4");
+        when(request.getHeader("Authorization")).thenReturn("Bearer tok");
+        when(jwtUtils.parseToken("tok")).thenReturn(loginUser);
+        when(loginSessionService.isEnabled()).thenReturn(true);
+        when(loginSessionService.validateAndTouch("sid-4")).thenReturn(principal(8L, "bob", "sid-4"));
+
+        assertFalse(interceptor.preHandle(request, response, null));
+    }
+
 }

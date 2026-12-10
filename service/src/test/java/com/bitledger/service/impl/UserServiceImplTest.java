@@ -37,6 +37,7 @@ class UserServiceImplTest {
     private org.springframework.data.redis.core.StringRedisTemplate stringRedisTemplate;
     private org.springframework.data.redis.core.ValueOperations<String, String> valueOps;
     private com.bitledger.service.JwtUtils jwtUtils;
+    private com.bitledger.service.LoginSessionService loginSessionService;
 
     @BeforeEach
     void setUp() {
@@ -46,11 +47,13 @@ class UserServiceImplTest {
         stringRedisTemplate = Mockito.mock(org.springframework.data.redis.core.StringRedisTemplate.class);
         valueOps = Mockito.mock(org.springframework.data.redis.core.ValueOperations.class);
         jwtUtils = Mockito.mock(com.bitledger.service.JwtUtils.class);
+        loginSessionService = Mockito.mock(com.bitledger.service.LoginSessionService.class);
         when(stringRedisTemplate.opsForValue()).thenReturn(valueOps);
         inject(userService, "userMapper", userMapper);
         inject(userService, "deviceSessionMapper", deviceSessionMapper);
         inject(userService, "stringRedisTemplate", stringRedisTemplate);
         inject(userService, "jwtUtils", jwtUtils);
+        inject(userService, "loginSessionService", loginSessionService);
         // 默认注册开关开启、验证码开关开启
         setField(userService, "registerEnabled", true);
         setField(userService, "captchaEnabled", true);
@@ -139,6 +142,38 @@ class UserServiceImplTest {
     @Test
     void isUserEnabled_nullId_false() {
         assertFalse(userService.isUserEnabled(null));
+    }
+
+    @Test
+    void updateNickname_trimsAndTargetsOnlyContextUser() {
+        LoginUserContext.set(new LoginUserContext.LoginUser(42L, "test"));
+        when(userMapper.updateNickname(42L, "昵称✨")).thenReturn(1);
+        userService.updateCurrentUserNickname("  昵称✨  ");
+        verify(userMapper).updateNickname(42L, "昵称✨");
+        verify(userMapper, never()).updateById(Mockito.any(User.class));
+    }
+
+    @Test
+    void updateNickname_accepts32AndRejectsInvalidOrMissingContext() {
+        LoginUserContext.set(new LoginUserContext.LoginUser(42L, "test"));
+        when(userMapper.updateNickname(42L, "一".repeat(32))).thenReturn(1);
+        userService.updateCurrentUserNickname("一".repeat(32));
+        for (String invalid : new String[]{null, "  ", "一".repeat(33)}) {
+            ServiceException error = assertThrows(ServiceException.class, () -> userService.updateCurrentUserNickname(invalid));
+            assertEquals(ErrorCodeConstants.USER_NICKNAME_INVALID.getCode(), error.getCode());
+        }
+        LoginUserContext.clear();
+        ServiceException error = assertThrows(ServiceException.class, () -> userService.updateCurrentUserNickname("昵称"));
+        assertEquals(401, error.getCode());
+        verify(userMapper, Mockito.times(1)).updateNickname(Mockito.any(), Mockito.any());
+    }
+
+    @Test
+    void updateNickname_zeroRowsRejected() {
+        LoginUserContext.set(new LoginUserContext.LoginUser(42L, "test"));
+        when(userMapper.updateNickname(42L, "昵称")).thenReturn(0);
+        ServiceException error = assertThrows(ServiceException.class, () -> userService.updateCurrentUserNickname("昵称"));
+        assertEquals(ErrorCodeConstants.USER_NOT_EXISTS.getCode(), error.getCode());
     }
 
     // ==================== 注册开关 ====================
@@ -365,6 +400,50 @@ class UserServiceImplTest {
                 () -> userService.login(loginBO("test", "pass", null, "abcd")));
         assertEquals(ErrorCodeConstants.CAPTCHA_REQUIRED.getCode(), e.getCode());
         verify(valueOps, never()).getAndDelete(Mockito.anyString());
+    }
+
+    @Test
+    void sessionRevokeDelegatesPreservePurposeAndProofOnlyValidation() {
+        when(loginSessionService.hasRevokeTarget("cookie")).thenReturn(true);
+
+        userService.lockSession("cookie", "lock-proof");
+        userService.revokeSession("cookie", "logout-proof", "logout");
+        userService.validateSessionRevokeProof("cookie", "p", "lock");
+        userService.validateSessionRevokeProof("p", "logout");
+
+        verify(loginSessionService).revokeByProof("cookie", "lock-proof", "lock");
+        verify(loginSessionService).revokeByProof("cookie", "logout-proof", "logout");
+        verify(loginSessionService).validateRevokeProof("cookie", "p", "lock");
+        verify(loginSessionService).validateRevokeProof("p", "logout");
+        assertTrue(userService.hasSessionRevokeTarget("cookie"));
+    }
+
+    @Test
+    void login_withPreviousCookie_retiresOldSessionAndReturnsOnlyBoundProofs() {
+        setField(userService, "captchaEnabled", false);
+        when(userMapper.selectOne(Mockito.any(), Mockito.any())).thenReturn(userWithPassword(1L, BCrypt.hashpw("pass")));
+        com.bitledger.service.LoginSessionService.IssuedSession issued =
+                new com.bitledger.service.LoginSessionService.IssuedSession();
+        issued.setSid("new-sid");
+        issued.setCookieSecret("new-secret");
+        issued.setExpiresAtEpochMillis(System.currentTimeMillis() + 3_600_000L);
+        when(loginSessionService.isEnabled()).thenReturn(true);
+        when(loginSessionService.create(Mockito.eq(1L), Mockito.any(), Mockito.any())).thenReturn(issued);
+        when(loginSessionService.issueRevokeProof("old-cookie", "lock")).thenReturn("old-lock");
+        when(loginSessionService.issueRevokeProof("old-cookie", "logout")).thenReturn("old-logout");
+        when(loginSessionService.issueRevokeProof("new-secret", "lock")).thenReturn("new-lock");
+        when(loginSessionService.issueRevokeProof("new-secret", "logout")).thenReturn("new-logout");
+        when(jwtUtils.createToken(Mockito.any(), Mockito.any(), Mockito.any())).thenReturn("token");
+
+        com.bitledger.pojo.bo.UserLoginBO bo = loginBO("test", "pass", null, null);
+        bo.setRecoverySupported(true);
+        com.bitledger.pojo.vo.LoginRespVO result = userService.login(bo, true, "old-cookie");
+
+        verify(loginSessionService).lockByCookie("old-cookie");
+        assertEquals("new-lock", result.getLockRevokeProof());
+        assertEquals("new-logout", result.getLogoutRevokeProof());
+        assertEquals("new-secret", result.getSessionCookieSecret());
+        assertTrue(result.isRecoveryEnabled());
     }
 
     private User userWithPassword(long id, String password) {

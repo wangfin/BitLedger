@@ -29,6 +29,31 @@
         LIMIT 1
     </select>
 
+    <!-- 受限来源核对候选：同一账本、有限时间窗、限量；含逻辑删除行以便区分已删除来源 -->
+    <select id="selectSourceReconcileCandidates" resultType="com.bitledger.pojo.Bill">
+        SELECT id, ledger_id, amount, bill_time, remark, deleted, type
+        FROM bill
+        WHERE ledger_id = #{ledgerId}
+          AND bill_time &gt;= #{start}
+          AND bill_time &lt; #{end}
+          AND deleted IN (0, 1)
+        ORDER BY bill_time ASC, id ASC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 受限补录专用：锁定同一账本/时间窗候选，借用 InnoDB next-key 锁与普通账单写入串行 -->
+    <select id="selectSourceReconcileCandidatesForUpdate" resultType="com.bitledger.pojo.Bill">
+        SELECT id, ledger_id, amount, bill_time, remark, deleted, type
+        FROM bill
+        WHERE ledger_id = #{ledgerId}
+          AND bill_time &gt;= #{start}
+          AND bill_time &lt; #{end}
+          AND deleted IN (0, 1)
+        ORDER BY bill_time ASC, id ASC
+        LIMIT #{limit}
+        FOR UPDATE
+    </select>
+
     <!-- 锁定并读取账单（SELECT ... FOR UPDATE，deleted=0），用于退款/删除原单的同源串行化 -->
     <select id="selectByIdForUpdate" resultType="com.bitledger.pojo.Bill">
         SELECT *
@@ -84,6 +109,136 @@
           AND b.remark != ''
         ORDER BY b.bill_time DESC
         LIMIT #{limit}
+    </select>
+
+    <!-- 多账本全天账单明细：保留所有类型（含特殊类型/不计收支），按时间+ID 全局稳定分页 -->
+    <select id="selectScopeDailyBillPage" resultType="com.bitledger.pojo.vo.BillScopeDailyItemVO">
+        SELECT b.id AS id,
+               b.ledger_id AS ledgerId,
+               l.name AS ledgerName,
+               b.wallet_id AS walletId,
+               w.name AS walletName,
+               w.currency AS walletCurrency,
+               b.from_wallet_id AS fromWalletId,
+               fw.name AS fromWalletName,
+               fw.currency AS fromWalletCurrency,
+               b.category_id AS categoryId,
+               c.name AS categoryName,
+               c.icon AS categoryIcon,
+               b.type AS type,
+               b.amount AS amount,
+               b.bill_time AS billTime,
+               b.remark AS remark,
+               b.exclude_from_stat AS excludeFromStat,
+               b.source_type AS sourceType
+        FROM bill b
+        JOIN ledger l ON l.id = b.ledger_id AND l.deleted = 0
+        LEFT JOIN category c ON c.id = b.category_id AND c.deleted = 0
+        LEFT JOIN wallet w ON w.id = b.wallet_id AND w.deleted = 0
+        LEFT JOIN wallet fw ON fw.id = b.from_wallet_id AND fw.deleted = 0 AND b.from_wallet_id &lt;&gt; 0
+        WHERE b.deleted = 0
+          AND b.bill_time &gt;= #{start}
+          AND b.bill_time &lt; #{end}
+          AND b.ledger_id IN
+          <foreach collection="ledgerIds" item="ledgerId" open="(" separator="," close=")">#{ledgerId}</foreach>
+        ORDER BY b.bill_time DESC, b.id DESC
+        <if test="limit != null and limit > 0">LIMIT #{offset}, #{limit}</if>
+    </select>
+
+    <!-- 多账本全天聚合：总数统计全部类型；日小计仅普通收支且计入统计；并按主钱包推断币种可用性 -->
+    <select id="selectScopeDailyAggregate" resultType="com.bitledger.pojo.vo.ScopeDailyAggregateVO">
+        SELECT COUNT(*) AS total,
+               IFNULL(SUM(CASE WHEN b.type = 1 AND b.exclude_from_stat = 0 THEN b.amount ELSE 0 END), 0) AS dayExpense,
+               IFNULL(SUM(CASE WHEN b.type = 2 AND b.exclude_from_stat = 0 THEN b.amount ELSE 0 END), 0) AS dayIncome,
+               IFNULL(SUM(CASE WHEN b.type IN (1, 2) AND b.exclude_from_stat = 0
+                                    AND (w.id IS NULL OR COALESCE(UPPER(w.currency), '') &lt;&gt; 'CNY')
+                               THEN 1 ELSE 0 END), 0) AS nonCnyCount
+        FROM bill b
+        LEFT JOIN wallet w ON w.id = b.wallet_id AND w.deleted = 0
+        WHERE b.deleted = 0
+          AND b.bill_time &gt;= #{start}
+          AND b.bill_time &lt; #{end}
+          AND b.ledger_id IN
+          <foreach collection="ledgerIds" item="ledgerId" open="(" separator="," close=")">#{ledgerId}</foreach>
+    </select>
+
+    <select id="selectScopeBillPage" resultType="com.bitledger.pojo.vo.BillPageScopeItemVO">
+        SELECT CAST(b.id AS CHAR) AS id,
+               CAST(b.ledger_id AS CHAR) AS ledgerId, l.name AS ledgerName,
+               CAST(b.wallet_id AS CHAR) AS walletId, w.name AS walletName, w.currency AS walletCurrency,
+               CAST(b.from_wallet_id AS CHAR) AS fromWalletId,
+               fw.name AS fromWalletName, fw.currency AS fromWalletCurrency,
+               CAST(b.category_id AS CHAR) AS categoryId, c.name AS categoryName, c.icon AS categoryIcon,
+               b.type, b.amount, b.bill_time AS billTime, b.remark,
+               b.exclude_from_budget AS excludeFromBudget, b.exclude_from_stat AS excludeFromStat,
+               b.source_type AS sourceType
+        FROM bill b
+        JOIN ledger l ON l.id = b.ledger_id AND l.user_id = #{userId} AND l.deleted = 0 AND l.status = 0
+        LEFT JOIN wallet w ON w.id = b.wallet_id AND w.ledger_id = b.ledger_id AND w.deleted = 0
+        LEFT JOIN wallet fw ON fw.id = b.from_wallet_id AND fw.ledger_id = b.ledger_id
+                            AND fw.deleted = 0 AND b.from_wallet_id &lt;&gt; 0
+        LEFT JOIN category c ON c.id = b.category_id AND c.deleted = 0
+                             AND (c.ledger_id = 0 OR c.ledger_id = b.ledger_id)
+        WHERE b.deleted = 0
+          AND b.ledger_id IN
+          <foreach collection="ledgerIds" item="ledgerId" open="(" separator="," close=")">#{ledgerId}</foreach>
+        <if test="end != null">AND b.bill_time &lt; #{end}</if>
+        <if test="walletId != null">AND b.wallet_id = #{walletId}</if>
+        <if test="categoryId != null">AND b.category_id = #{categoryId}</if>
+        <if test="type != null">AND b.type = #{type}</if>
+        <if test="cursorTime != null">
+          AND (b.bill_time &lt; #{cursorTime} OR (b.bill_time = #{cursorTime} AND b.id &lt; #{cursorId}))
+        </if>
+        ORDER BY b.bill_time DESC, b.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectScopeBillWalletOptions" resultType="com.bitledger.pojo.vo.BillPageScopeWalletVO">
+        SELECT CAST(w.id AS CHAR) AS id, CAST(w.ledger_id AS CHAR) AS ledgerId, w.name, w.status
+        FROM wallet w
+        JOIN ledger l ON l.id = w.ledger_id AND l.user_id = #{userId} AND l.deleted = 0 AND l.status = 0
+        WHERE w.deleted = 0 AND w.ledger_id IN
+        <foreach collection="ledgerIds" item="ledgerId" open="(" separator="," close=")">#{ledgerId}</foreach>
+        ORDER BY w.ledger_id, w.id
+    </select>
+
+    <select id="selectScopeBillCategoryOptions" resultType="com.bitledger.pojo.vo.BillPageScopeCategoryVO">
+        SELECT CAST(c.id AS CHAR) AS id, CAST(c.ledger_id AS CHAR) AS ledgerId,
+               CAST(c.parent_id AS CHAR) AS parentId,
+               c.name, c.icon, c.type, c.status
+        FROM category c
+        WHERE c.deleted = 0 AND (c.ledger_id = 0 OR c.ledger_id IN
+        <foreach collection="ledgerIds" item="ledgerId" open="(" separator="," close=")">#{ledgerId}</foreach>)
+        ORDER BY c.ledger_id, c.sort, c.id
+    </select>
+
+    <select id="countScopeWalletFilter" resultType="int">
+        SELECT COUNT(*) FROM wallet w
+        JOIN ledger l ON l.id = w.ledger_id AND l.user_id = #{userId} AND l.deleted = 0 AND l.status = 0
+        WHERE w.id = #{walletId} AND w.deleted = 0 AND w.ledger_id IN
+        <foreach collection="ledgerIds" item="ledgerId" open="(" separator="," close=")">#{ledgerId}</foreach>
+    </select>
+
+    <select id="countScopeCategoryFilter" resultType="int">
+        SELECT COUNT(*) FROM category c
+        WHERE c.id = #{categoryId} AND c.deleted = 0
+          AND (c.ledger_id = 0 OR c.ledger_id IN
+          <foreach collection="ledgerIds" item="ledgerId" open="(" separator="," close=")">#{ledgerId}</foreach>)
+    </select>
+
+    <select id="selectScopeBillTags" resultType="com.bitledger.pojo.BillPageScopeTagRow">
+        SELECT CAST(b.id AS CHAR) AS billId, CAST(t.id AS CHAR) AS id,
+               CAST(t.ledger_id AS CHAR) AS ledgerId, t.name, t.create_time AS createTime
+        FROM bill b
+        JOIN ledger l ON l.id = b.ledger_id AND l.user_id = #{userId} AND l.deleted = 0 AND l.status = 0
+        JOIN bill_tag bt ON bt.bill_id = b.id AND bt.ledger_id = b.ledger_id AND bt.deleted = 0
+        JOIN tag t ON t.id = bt.tag_id AND t.ledger_id = b.ledger_id AND t.deleted = 0
+        WHERE b.deleted = 0
+          AND b.id IN
+          <foreach collection="billIds" item="billId" open="(" separator="," close=")">#{billId}</foreach>
+          AND b.ledger_id IN
+          <foreach collection="ledgerIds" item="ledgerId" open="(" separator="," close=")">#{ledgerId}</foreach>
+        ORDER BY b.id, t.id
     </select>
 
 </mapper>

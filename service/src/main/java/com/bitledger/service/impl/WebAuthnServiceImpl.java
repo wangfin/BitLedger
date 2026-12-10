@@ -15,9 +15,11 @@ import com.bitledger.pojo.vo.WebAuthnOptionsVO;
 import com.bitledger.pojo.vo.WebAuthnStatusVO;
 import com.bitledger.pojo.vo.WebAuthnUnlockResultVO;
 import com.bitledger.service.JwtUtils;
+import com.bitledger.service.LoginSessionService;
 import com.bitledger.service.LoginUserContext;
 import com.bitledger.service.WebAuthnService;
 import com.bitledger.utils.ServiceExceptionUtil;
+import com.bitledger.utils.GlobalErrorCodeConstants;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yubico.webauthn.AssertionRequest;
@@ -146,6 +148,9 @@ public class WebAuthnServiceImpl implements WebAuthnService {
     private JwtUtils jwtUtils;
 
     @Resource
+    private LoginSessionService loginSessionService;
+
+    @Resource
     private StringRedisTemplate stringRedisTemplate;
 
     @Resource
@@ -186,7 +191,7 @@ public class WebAuthnServiceImpl implements WebAuthnService {
 
     @Override
     @Transactional(propagation = Propagation.SUPPORTS)
-    public WebAuthnStatusVO getStatus() {
+    public WebAuthnStatusVO getStatus(String deviceCookieValue) {
         Long userId = LoginUserContext.getUserId();
         WebAuthnStatusVO vo = new WebAuthnStatusVO();
         vo.setEnabled(properties.isEnabled());
@@ -197,15 +202,51 @@ public class WebAuthnServiceImpl implements WebAuthnService {
                     .eq(WebauthnCredential::getUserId, userId)
                     .eq(WebauthnCredential::getStatus, STATUS_ENABLE));
             credEnabled = credCount != null && credCount > 0;
-            Long sessionCount = deviceSessionMapper.selectCount(new LambdaQueryWrapperX<DeviceSession>()
-                    .eq(DeviceSession::getUserId, userId)
-                    .gt(DeviceSession::getExpiresTime, LocalDateTime.now())
-                    .isNull(DeviceSession::getRevokedTime));
-            sessionActive = sessionCount != null && sessionCount > 0;
+            // 只评估当前浏览器是否可信：按当前 Cookie 哈希定位会话，
+            // 仅当该会话属于当前登录用户、未撤销、未过期且关联凭据仍启用时为 true。
+            // Cookie 缺失/无效/属于其他用户时一律 false，不抛错、不泄露细节、不统计其他设备。
+            sessionActive = deviceSessionActive(deviceCookieValue, userId);
         }
         vo.setCredentialEnabled(credEnabled);
         vo.setDeviceSessionActive(sessionActive);
         return vo;
+    }
+
+    /**
+     * 判断当前浏览器（Cookie）是否处于可信状态。
+     * <p>复用既有安全 resolve 逻辑（secretHash + 未撤销 + 未过期），并追加两道绑定：
+     * 会话必须属于当前登录用户，且关联凭据必须仍启用。
+     * Cookie 缺失/无效/过期/已撤销/属他人会话/凭据被关闭时一律返回 false。
+     */
+    private boolean deviceSessionActive(String deviceCookieValue, Long userId) {
+        if (deviceCookieValue == null || deviceCookieValue.isEmpty() || userId == null) {
+            return false;
+        }
+        String secretHash = sha256Hex(deviceCookieValue);
+        if (secretHash == null) {
+            return false;
+        }
+        DeviceSession session = deviceSessionMapper.selectOne(new LambdaQueryWrapperX<DeviceSession>()
+                .eq(DeviceSession::getSecretHash, secretHash)
+                .isNull(DeviceSession::getRevokedTime));
+        if (session == null) {
+            return false;
+        }
+        // 只评估当前登录用户自己的会话，不因他人/无效 Cookie 抛错或泄露
+        if (!userId.equals(session.getUserId())) {
+            return false;
+        }
+        if (session.getExpiresTime() == null || session.getExpiresTime().isBefore(LocalDateTime.now())) {
+            return false;
+        }
+        // 关联凭据必须仍启用（关闭设备验证/凭据被撤销后会话不再可信）
+        if (session.getWebauthnCredentialId() == null) {
+            return false;
+        }
+        WebauthnCredential credential = credentialMapper.selectById(session.getWebauthnCredentialId());
+        return credential != null && credential.getStatus() != null
+                && credential.getStatus() == STATUS_ENABLE
+                && userId.equals(credential.getUserId());
     }
 
     @Override
@@ -387,6 +428,12 @@ public class WebAuthnServiceImpl implements WebAuthnService {
     @Override
     @Transactional(propagation = Propagation.REQUIRED)
     public WebAuthnUnlockResultVO finishUnlock(String deviceCookieValue, String credentialJson) {
+        return finishUnlock(deviceCookieValue, credentialJson, false);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRED)
+    public WebAuthnUnlockResultVO finishUnlock(String deviceCookieValue, String credentialJson, boolean recoverySupported) {
         requireEnabled();
         // Cookie 必须有效
         DeviceSession session = resolveSession(deviceCookieValue);
@@ -428,7 +475,7 @@ public class WebAuthnServiceImpl implements WebAuthnService {
             // 更新凭据签名计数器（库已校验策略，此处 CAS 落库；回退/竞争失败拒绝并撤销 session）
             if (!updateCredentialCounter(credentialResp.getId(), result.getSignatureCount(), session.getUserId())) {
                 log.warn("[webauthn] 解锁凭据签名计数器 CAS 更新失败，撤销设备会话 sessionId={}", session.getId());
-                deviceSessionMapper.revoke(session.getId(), session.getUserId());
+                deviceSessionMapper.revokeIfActiveHash(session.getId(), session.getUserId(), session.getSecretHash());
                 throw ServiceExceptionUtil.exception(ErrorCodeConstants.WEBAUTHN_COUNTER_ERROR);
             }
             // unlock 成功后原子轮换 secret（旧 secret 立即失效）
@@ -440,17 +487,30 @@ public class WebAuthnServiceImpl implements WebAuthnService {
                 throw ServiceExceptionUtil.exception(ErrorCodeConstants.USER_DISABLED);
             }
             String username = user.getUsername() == null ? "" : user.getUsername();
-            String token = jwtUtils.createToken(session.getUserId(), username);
+            // 创建普通登录会话（启用时）：与密码登录同策略，指纹绑定当前 BCrypt
+            LoginSessionService.IssuedSession issued = recoverySupported
+                    ? loginSessionService.create(session.getUserId(), username, user.getPassword()) : null;
+            String token = issued == null
+                    ? jwtUtils.createToken(session.getUserId(), username)
+                    : jwtUtils.createToken(session.getUserId(), username, issued.getSid());
 
             WebAuthnUnlockResultVO vo = new WebAuthnUnlockResultVO();
             vo.setToken(token);
             vo.setCookieValue(newSecret);
             vo.setExpiresTime(session.getExpiresTime());
+            vo.setDeviceRevokeProof(issueLogoutProof(newSecret));
+            if (issued != null) {
+                vo.setRecoveryEnabled(true);
+                vo.setSessionCookieSecret(issued.getCookieSecret());
+                vo.setSessionExpiresAtEpochMillis(issued.getExpiresAtEpochMillis());
+                vo.setLockRevokeProof(loginSessionService.issueRevokeProof(issued.getCookieSecret(), "lock"));
+                vo.setLogoutRevokeProof(loginSessionService.issueRevokeProof(issued.getCookieSecret(), "logout"));
+            }
             return vo;
         } catch (InvalidSignatureCountException e) {
             // counter 回退：异常拒绝并撤销 session
             log.warn("[webauthn] 凭据签名计数器异常（回退），撤销设备会话 userId={}", session.getUserId());
-            deviceSessionMapper.revoke(session.getId(), session.getUserId());
+            deviceSessionMapper.revokeIfActiveHash(session.getId(), session.getUserId(), session.getSecretHash());
             throw ServiceExceptionUtil.exception(ErrorCodeConstants.WEBAUTHN_COUNTER_ERROR);
         } catch (AssertionFailedException e) {
             // 不记录异常正文：库的 message 可能含 userHandle/credentialId，违反日志隐私口径
@@ -543,8 +603,80 @@ public class WebAuthnServiceImpl implements WebAuthnService {
         }
         DeviceSession session = findActiveSessionByHash(secretHash);
         if (session != null) {
-            deviceSessionMapper.revoke(session.getId(), session.getUserId());
+            deviceSessionMapper.revokeIfActiveHash(session.getId(), session.getUserId(), secretHash);
         }
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public String issueLogoutProof(String deviceCookieValue) {
+        if (deviceCookieValue == null || deviceCookieValue.isEmpty()) return null;
+        String hash = sha256Hex(deviceCookieValue);
+        DeviceSession session = hash == null ? null : deviceSessionMapper.selectOne(new LambdaQueryWrapperX<DeviceSession>()
+                .eq(DeviceSession::getSecretHash, hash));
+        if (session == null) return null;
+        return loginSessionService.issueDeviceRevokeProof(session.getUserId(), session.getId(), hash, "logout",
+                session.getExpiresTime().atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli());
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRED)
+    public void logout(String deviceCookieValue, String revokeProof) {
+        loginSessionService.validateDeviceRevokeProof(revokeProof, "logout");
+        if (deviceCookieValue == null || deviceCookieValue.isEmpty()) return;
+        validateLogoutProofForCookie(deviceCookieValue, revokeProof);
+        String hash = sha256Hex(deviceCookieValue);
+        DeviceSession session = deviceSessionMapper.selectOne(new LambdaQueryWrapperX<DeviceSession>()
+                .eq(DeviceSession::getSecretHash, hash));
+        if (session != null) {
+            if (loginSessionService.verifyDeviceRevokeProof(session.getUserId(), session.getId(), hash, revokeProof, "logout")) {
+                deviceSessionMapper.revokeIfActiveHash(session.getId(), session.getUserId(), hash);
+            }
+        }
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public void validateLogoutProof(String deviceCookieValue, String revokeProof) {
+        loginSessionService.validateDeviceRevokeProof(revokeProof, "logout");
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public void validateLogoutProof(String revokeProof) {
+        loginSessionService.validateDeviceRevokeProof(revokeProof, "logout");
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public boolean hasLogoutTarget(String deviceCookieValue) {
+        if (deviceCookieValue == null || deviceCookieValue.isBlank()) return false;
+        return findActiveSessionByHash(sha256Hex(deviceCookieValue)) != null;
+    }
+
+    private void validateLogoutProofForCookie(String deviceCookieValue, String revokeProof) {
+        String hash = sha256Hex(deviceCookieValue);
+        DeviceSession session = hash == null ? null : deviceSessionMapper.selectOne(new LambdaQueryWrapperX<DeviceSession>()
+                .eq(DeviceSession::getSecretHash, hash));
+        if (session != null) loginSessionService.verifyDeviceRevokeProof(session.getUserId(), session.getId(), hash, revokeProof, "logout");
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRED)
+    public DeviceTrustResultVO rotateForPassword(Long userId, String deviceCookieValue) {
+        if (userId == null || deviceCookieValue == null || deviceCookieValue.isEmpty()) return null;
+        String hash = sha256Hex(deviceCookieValue);
+        DeviceSession session = hash == null ? null : findActiveSessionByHash(hash);
+        if (session == null || !userId.equals(session.getUserId()) || session.getExpiresTime() == null
+                || !session.getExpiresTime().isAfter(LocalDateTime.now())) return null;
+        WebauthnCredential credential = credentialMapper.selectById(session.getWebauthnCredentialId());
+        if (credential == null || credential.getStatus() != STATUS_ENABLE || !userId.equals(credential.getUserId())) return null;
+        String newSecret = rotateSecret(session, deviceCookieValue); // CAS conflict is a rejected authentication result
+        DeviceTrustResultVO result = new DeviceTrustResultVO();
+        result.setCookieValue(newSecret);
+        result.setExpiresTime(session.getExpiresTime());
+        result.setDeviceRevokeProof(issueLogoutProof(newSecret));
+        return result;
     }
 
     // ==================== 私有方法 ====================
@@ -585,6 +717,8 @@ public class WebAuthnServiceImpl implements WebAuthnService {
         DeviceTrustResultVO vo = new DeviceTrustResultVO();
         vo.setCookieValue(secret);
         vo.setExpiresTime(expires);
+        vo.setDeviceRevokeProof(loginSessionService.issueDeviceRevokeProof(userId, session.getId(), hash, "logout",
+                expires.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()));
         return vo;
     }
 
@@ -909,7 +1043,7 @@ public class WebAuthnServiceImpl implements WebAuthnService {
         }
         if (session.getExpiresTime() == null || session.getExpiresTime().isBefore(LocalDateTime.now())) {
             // 已过期：撤销该会话
-            deviceSessionMapper.revoke(session.getId(), session.getUserId());
+            deviceSessionMapper.revokeIfActiveHash(session.getId(), session.getUserId(), session.getSecretHash());
             throw ServiceExceptionUtil.exception(ErrorCodeConstants.DEVICE_SESSION_EXPIRED);
         }
         return session;

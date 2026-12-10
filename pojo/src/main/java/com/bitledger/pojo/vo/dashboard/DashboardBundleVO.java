@@ -15,6 +15,9 @@ public class DashboardBundleVO {
      */
     private MonthBudgetCardVO monthBudget;
 
+    /** 本月预算预警卡 */
+    private BudgetWarningCardVO budgetWarning;
+
     /**
      * 本月支出卡
      */

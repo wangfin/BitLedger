@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bitledger.mapper.WalletMapper">
+
+    <!-- 多账本资产范围：一次读取，SQL 同时带 owner + 已校验 ledgerIds 范围守卫 -->
+    <select id="selectListByLedgerIdsAndOwner" resultType="com.bitledger.pojo.Wallet">
+        SELECT w.*, w.`group` AS group_type
+        FROM wallet w
+        JOIN ledger l ON l.id = w.ledger_id AND l.deleted = 0 AND l.user_id = #{userId}
+        WHERE w.deleted = 0
+          AND w.ledger_id IN
+          <foreach collection="ledgerIds" item="ledgerId" open="(" separator="," close=")">#{ledgerId}</foreach>
+        ORDER BY w.ledger_id ASC, w.`group` ASC, w.id ASC
+    </select>
+
+</mapper>

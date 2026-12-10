@@ -10,8 +10,11 @@ import com.bitledger.mapper.TagMapper;
 import com.bitledger.mapper.WalletMapper;
 import com.bitledger.pojo.Bill;
 import com.bitledger.pojo.BillTag;
+import com.bitledger.pojo.Category;
 import com.bitledger.pojo.Ledger;
 import com.bitledger.pojo.Wallet;
+import com.bitledger.pojo.bo.BillBatchDeleteBO;
+import com.bitledger.pojo.bo.BillBatchUpdateCategoryBO;
 import com.bitledger.pojo.bo.BillBO;
 import com.bitledger.pojo.bo.BillPageBO;
 import com.bitledger.service.BillAttachmentService;
@@ -38,7 +41,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 /**
  * 账单 Service 安全语义回归测试（第 1/2 批收尾）
  * <p>Mockito mock Mapper，不启动 Spring 容器、不连库；仅验证本批新增的安全与账务语义。
@@ -685,5 +687,408 @@ class BillServiceImplTest {
         assertEquals("孤儿模板", result.get(0).getRemark());
         assertEquals(null, result.get(0).getCategoryName(), "分类缺失时分类名为空");
         assertEquals(null, result.get(0).getWalletName(), "钱包缺失时钱包名为空");
+    }
+
+    // ==================== 批量删除 ====================
+
+    private BillBatchDeleteBO deleteBO(Long ledgerId, Long... ids) {
+        BillBatchDeleteBO bo = new BillBatchDeleteBO();
+        bo.setLedgerId(ledgerId);
+        bo.setBillIds(new java.util.ArrayList<>(java.util.Arrays.asList(ids)));
+        return bo;
+    }
+
+    private Bill specialBill(long id, long ledgerId, int type) {
+        Bill bill = expenseBill(id, ledgerId, 100L, new BigDecimal("50.00"));
+        bill.setType(type);
+        bill.setFromWalletId(200L);
+        return bill;
+    }
+
+    @Test
+    void deleteBillBatch_locksSortedAndDeletesAll() {
+        // 批删成功：ID 稳定升序逐行 FOR UPDATE 锁定，余额逐行回滚，逻辑删除 + 附件级联
+        when(billMapper.selectByIdForUpdate(1L)).thenReturn(expenseBill(1L, 10L, 100L, new BigDecimal("10.00")));
+        when(billMapper.selectByIdForUpdate(2L)).thenReturn(expenseBill(2L, 10L, 100L, new BigDecimal("20.00")));
+        when(billMapper.selectCount(Mockito.any(Wrapper.class))).thenReturn(0L);
+        when(walletMapper.addBalance(anyLong(), any(BigDecimal.class))).thenReturn(1);
+
+        int deleted = billService.deleteBillBatch(deleteBO(10L, 2L, 1L)); // 乱序入参
+
+        assertEquals(2, deleted);
+        // 锁定与删除必须按稳定升序
+        verify(billMapper).selectByIdForUpdate(1L);
+        verify(billMapper).selectByIdForUpdate(2L);
+        verify(billMapper).deleteById(1L);
+        verify(billMapper).deleteById(2L);
+        // 两条支出：删除时各加回 +10 / +20（reverseType(1)=收入 → 正 delta）
+        verify(walletMapper).addBalance(eq(100L), eq(new BigDecimal("10.00")));
+        verify(walletMapper).addBalance(eq(100L), eq(new BigDecimal("20.00")));
+        // 附件级联删除每个账单一次
+        verify(billAttachmentService, times(2)).deleteByBillId(Mockito.anyLong());
+    }
+
+    @Test
+    void deleteBillBatch_duplicateId_rejectedBeforeAnyWrite() {
+        when(billMapper.selectByIdForUpdate(1L)).thenReturn(expenseBill(1L, 10L, 100L, new BigDecimal("10.00")));
+        ServiceException e = assertThrows(ServiceException.class,
+                () -> billService.deleteBillBatch(deleteBO(10L, 1L, 1L)));
+        assertEquals(ErrorCodeConstants.BILL_BATCH_DUPLICATE_ID.getCode(), e.getCode());
+        verify(walletMapper, never()).addBalance(anyLong(), any(BigDecimal.class));
+        verify(billMapper, never()).deleteById(anyLong());
+        verify(billAttachmentService, never()).deleteByBillId(anyLong());
+    }
+
+    @Test
+    void deleteBillBatch_sizeExceeded_rejected() {
+        // 超过 100 条：整批拒绝，不做任何锁定/删除
+        Long[] ids = new Long[101];
+        for (int i = 0; i < 101; i++) ids[i] = (long) i + 1;
+        ServiceException e = assertThrows(ServiceException.class, () -> billService.deleteBillBatch(deleteBO(10L, ids)));
+        assertEquals(ErrorCodeConstants.BILL_BATCH_SIZE_EXCEED.getCode(), e.getCode());
+        verify(billMapper, never()).selectByIdForUpdate(anyLong());
+    }
+
+    @Test
+    void deleteBillBatch_specialBill_rejected() {
+        // 特殊类型（type=3 转账）整批拒绝，不做任何余额/删除
+        when(billMapper.selectByIdForUpdate(1L)).thenReturn(specialBill(1L, 10L, 3));
+        ServiceException e = assertThrows(ServiceException.class,
+                () -> billService.deleteBillBatch(deleteBO(10L, 1L)));
+        assertEquals(ErrorCodeConstants.BILL_BATCH_DELETE_INVALID.getCode(), e.getCode());
+        verify(walletMapper, never()).addBalance(anyLong(), any(BigDecimal.class));
+        verify(billMapper, never()).deleteById(anyLong());
+    }
+
+    @Test
+    void deleteBillBatch_refundRecord_allowed() {
+        // 退款记录（type=7）允许删除：扣回退款已加回金额
+        Bill refund = expenseBill(2L, 10L, 100L, new BigDecimal("88.00"));
+        refund.setType(7);
+        refund.setRemark("退款-原账单[1]");
+        when(billMapper.selectByIdForUpdate(2L)).thenReturn(refund);
+        when(billMapper.selectCount(Mockito.any(Wrapper.class))).thenReturn(0L);
+        when(walletMapper.addBalance(anyLong(), any(BigDecimal.class))).thenReturn(1);
+
+        int deleted = billService.deleteBillBatch(deleteBO(10L, 2L));
+
+        assertEquals(1, deleted);
+        verify(walletMapper).addBalance(eq(100L), eq(new BigDecimal("-88.00")));
+        verify(billMapper).deleteById(2L);
+    }
+
+    @Test
+    void deleteBillBatch_refundedSourceBill_rejectedWholeBatch() {
+        // 已退款的原支出整批拒绝（即便退款记录也在本批，沿用批准保守策略）：不做任何副作用
+        Bill source = expenseBill(1L, 10L, 100L, new BigDecimal("88.00"));
+        when(billMapper.selectByIdForUpdate(1L)).thenReturn(source);
+        when(billMapper.selectByIdForUpdate(2L)).thenReturn(expenseBill(2L, 10L, 100L, new BigDecimal("10.00")));
+        // source(1) 已有退款链
+        when(billMapper.selectCount(Mockito.any(Wrapper.class))).thenReturn(1L);
+        ServiceException e = assertThrows(ServiceException.class,
+                () -> billService.deleteBillBatch(deleteBO(10L, 1L, 2L)));
+        assertEquals(ErrorCodeConstants.REFUND_SOURCE_CANNOT_DELETE.getCode(), e.getCode());
+        verify(walletMapper, never()).addBalance(anyLong(), any(BigDecimal.class));
+        verify(billMapper, never()).deleteById(anyLong());
+        verify(billAttachmentService, never()).deleteByBillId(anyLong());
+    }
+
+    @Test
+    void deleteBillBatch_crossLedger_rejected() {
+        // 批次中含不属于当前账本的账单：整批拒绝
+        when(billMapper.selectByIdForUpdate(1L)).thenReturn(expenseBill(1L, 99L, 100L, new BigDecimal("10.00")));
+        when(billMapper.selectByIdForUpdate(2L)).thenReturn(expenseBill(2L, 10L, 100L, new BigDecimal("20.00")));
+        ServiceException e = assertThrows(ServiceException.class,
+                () -> billService.deleteBillBatch(deleteBO(10L, 1L, 2L)));
+        assertEquals(ErrorCodeConstants.RECORD_LEDGER_MISMATCH.getCode(), e.getCode());
+        verify(billMapper, never()).deleteById(anyLong());
+        verify(walletMapper, never()).addBalance(anyLong(), any(BigDecimal.class));
+    }
+
+    @Test
+    void deleteBillBatch_missingBill_rejected() {
+        // 批次中含不存在的账单：整批拒绝，无副作用
+        when(billMapper.selectByIdForUpdate(1L)).thenReturn(expenseBill(1L, 10L, 100L, new BigDecimal("10.00")));
+        when(billMapper.selectByIdForUpdate(2L)).thenReturn(null);
+        ServiceException e = assertThrows(ServiceException.class,
+                () -> billService.deleteBillBatch(deleteBO(10L, 1L, 2L)));
+        assertEquals(ErrorCodeConstants.RECORD_NOT_EXISTS.getCode(), e.getCode());
+        verify(billMapper, never()).deleteById(anyLong());
+        verify(walletMapper, never()).addBalance(anyLong(), any(BigDecimal.class));
+        verify(billAttachmentService, never()).deleteByBillId(anyLong());
+    }
+
+    @Test
+    void deleteBillBatch_precheckFailure_noWriteNoAttachment() {
+        // 预校验失败（退款链）必须先于任何写入/附件副作用（附件调用不得发生）
+        Bill source = expenseBill(1L, 10L, 100L, new BigDecimal("88.00"));
+        Bill other = expenseBill(2L, 10L, 100L, new BigDecimal("10.00"));
+        when(billMapper.selectByIdForUpdate(1L)).thenReturn(source);
+        when(billMapper.selectByIdForUpdate(2L)).thenReturn(other);
+        when(billMapper.selectCount(Mockito.any(Wrapper.class))).thenReturn(1L);
+        ServiceException e = assertThrows(ServiceException.class,
+                () -> billService.deleteBillBatch(deleteBO(10L, 1L, 2L)));
+        assertEquals(ErrorCodeConstants.REFUND_SOURCE_CANNOT_DELETE.getCode(), e.getCode());
+        verify(billAttachmentService, never()).deleteByBillId(anyLong());
+        verify(billMapper, never()).deleteById(anyLong());
+        verify(walletMapper, never()).addBalance(anyLong(), any(BigDecimal.class));
+    }
+
+    // ==================== 批量改分类 ====================
+
+    private BillBatchUpdateCategoryBO categoryBO(Long ledgerId, Long categoryId, Long... ids) {
+        BillBatchUpdateCategoryBO bo = new BillBatchUpdateCategoryBO();
+        bo.setLedgerId(ledgerId);
+        bo.setCategoryId(categoryId);
+        bo.setBillIds(new java.util.ArrayList<>(java.util.Arrays.asList(ids)));
+        return bo;
+    }
+
+    private Category category(long id, long ledgerId, int type) {
+        Category c = new Category();
+        c.setId(id);
+        c.setLedgerId(ledgerId);
+        c.setParentId(0L);
+        c.setName("目标分类");
+        c.setType(type);
+        c.setStatus(0);
+        return c;
+    }
+
+    @Test
+    void updateBillCategoryBatch_success_allSameType() {
+        // 批改分类成功：同 type=1 支出、同账本、目标分类预置可用 → 逐行原子更新 categoryId
+        when(categoryMapper.selectById(100L)).thenReturn(category(100L, 0L, 1));
+        when(billMapper.selectByIdForUpdate(1L)).thenReturn(expenseBill(1L, 10L, 100L, new BigDecimal("10.00")));
+        when(billMapper.selectByIdForUpdate(2L)).thenReturn(expenseBill(2L, 10L, 100L, new BigDecimal("20.00")));
+        when(billMapper.updateCategoryId(Mockito.anyLong(), Mockito.anyLong(), Mockito.anyLong())).thenReturn(1);
+
+        int updated = billService.updateBillCategoryBatch(categoryBO(10L, 100L, 2L, 1L));
+
+        assertEquals(2, updated);
+        // 稳定升序更新
+        verify(billMapper).updateCategoryId(1L, 10L, 100L);
+        verify(billMapper).updateCategoryId(2L, 10L, 100L);
+        // 不改余额/金额/时间/钱包
+        verify(walletMapper, never()).addBalance(anyLong(), any(BigDecimal.class));
+        verify(billMapper, never()).deleteById(anyLong());
+    }
+
+    @Test
+    void updateBillCategoryBatch_mixedType_rejected() {
+        // 混合 type（支出+收入）整批拒绝
+        when(categoryMapper.selectById(100L)).thenReturn(category(100L, 0L, 1));
+        Bill income = expenseBill(2L, 10L, 100L, new BigDecimal("20.00"));
+        income.setType(2);
+        when(billMapper.selectByIdForUpdate(1L)).thenReturn(expenseBill(1L, 10L, 100L, new BigDecimal("10.00")));
+        when(billMapper.selectByIdForUpdate(2L)).thenReturn(income);
+        ServiceException e = assertThrows(ServiceException.class,
+                () -> billService.updateBillCategoryBatch(categoryBO(10L, 100L, 1L, 2L)));
+        assertEquals(ErrorCodeConstants.BILL_BATCH_CATEGORY_TYPE_MIXED.getCode(), e.getCode());
+        verify(billMapper, never()).updateCategoryId(anyLong(), anyLong(), anyLong());
+    }
+
+    @Test
+    void updateBillCategoryBatch_specialType_rejected() {
+        // 特殊类型（type=7 退款）整批拒绝
+        when(categoryMapper.selectById(100L)).thenReturn(category(100L, 0L, 1));
+        Bill refund = expenseBill(2L, 10L, 100L, new BigDecimal("20.00"));
+        refund.setType(7);
+        when(billMapper.selectByIdForUpdate(2L)).thenReturn(refund);
+        ServiceException e = assertThrows(ServiceException.class,
+                () -> billService.updateBillCategoryBatch(categoryBO(10L, 100L, 2L)));
+        assertEquals(ErrorCodeConstants.BILL_BATCH_CATEGORY_TYPE_MIXED.getCode(), e.getCode());
+        verify(billMapper, never()).updateCategoryId(anyLong(), anyLong(), anyLong());
+    }
+
+    @Test
+    void updateBillCategoryBatch_categoryTypeMismatch_rejected() {
+        // 目标分类 type=2（收入）但批次账单均为支出：整批拒绝
+        when(categoryMapper.selectById(100L)).thenReturn(category(100L, 0L, 2));
+        when(billMapper.selectByIdForUpdate(1L)).thenReturn(expenseBill(1L, 10L, 100L, new BigDecimal("10.00")));
+        ServiceException e = assertThrows(ServiceException.class,
+                () -> billService.updateBillCategoryBatch(categoryBO(10L, 100L, 1L)));
+        assertEquals(ErrorCodeConstants.BILL_BATCH_CATEGORY_INVALID.getCode(), e.getCode());
+        verify(billMapper, never()).updateCategoryId(anyLong(), anyLong(), anyLong());
+    }
+
+    @Test
+    void updateBillCategoryBatch_categoryNotInLedger_rejected() {
+        // 目标分类属于他人账本：整批拒绝
+        when(categoryMapper.selectById(100L)).thenReturn(category(100L, 99L, 1));
+        when(billMapper.selectByIdForUpdate(1L)).thenReturn(expenseBill(1L, 10L, 100L, new BigDecimal("10.00")));
+        ServiceException e = assertThrows(ServiceException.class,
+                () -> billService.updateBillCategoryBatch(categoryBO(10L, 100L, 1L)));
+        assertEquals(ErrorCodeConstants.BILL_BATCH_CATEGORY_INVALID.getCode(), e.getCode());
+    }
+
+    @Test
+    void updateBillCategoryBatch_categoryDisabled_rejected() {
+        // 目标分类已关闭（status=1）：整批拒绝
+        Category disabled = category(100L, 0L, 1);
+        disabled.setStatus(1);
+        when(categoryMapper.selectById(100L)).thenReturn(disabled);
+        when(billMapper.selectByIdForUpdate(1L)).thenReturn(expenseBill(1L, 10L, 100L, new BigDecimal("10.00")));
+        ServiceException e = assertThrows(ServiceException.class,
+                () -> billService.updateBillCategoryBatch(categoryBO(10L, 100L, 1L)));
+        assertEquals(ErrorCodeConstants.BILL_BATCH_CATEGORY_INVALID.getCode(), e.getCode());
+    }
+
+    @Test
+    void updateBillCategoryBatch_billLedgerMismatch_rejected() {
+        // 批次账单跨账本：整批拒绝
+        when(categoryMapper.selectById(100L)).thenReturn(category(100L, 0L, 1));
+        when(billMapper.selectByIdForUpdate(1L)).thenReturn(expenseBill(1L, 99L, 100L, new BigDecimal("10.00")));
+        ServiceException e = assertThrows(ServiceException.class,
+                () -> billService.updateBillCategoryBatch(categoryBO(10L, 100L, 1L)));
+        assertEquals(ErrorCodeConstants.BILL_BATCH_CATEGORY_LEDGER_MISMATCH.getCode(), e.getCode());
+        verify(billMapper, never()).updateCategoryId(anyLong(), anyLong(), anyLong());
+    }
+
+    @Test
+    void updateBillCategoryBatch_duplicateId_rejected() {
+        // 重复 ID 整批拒绝
+        when(categoryMapper.selectById(100L)).thenReturn(category(100L, 0L, 1));
+        ServiceException e = assertThrows(ServiceException.class,
+                () -> billService.updateBillCategoryBatch(categoryBO(10L, 100L, 1L, 1L)));
+        assertEquals(ErrorCodeConstants.BILL_BATCH_CATEGORY_DUPLICATE_ID.getCode(), e.getCode());
+        verify(billMapper, never()).selectByIdForUpdate(anyLong());
+    }
+
+    @Test
+    void updateBillCategoryBatch_singleUpdateZeroRows_rejected() {
+        // 单条 updateCategoryId 返回 0（账单不存在/已删除/跨账本/并发已变化）：
+        // 抛 BILL_BATCH_CATEGORY_UPDATE_FAILED，绝不把 0 行当成功
+        when(categoryMapper.selectById(100L)).thenReturn(category(100L, 0L, 1));
+        when(billMapper.selectByIdForUpdate(1L)).thenReturn(expenseBill(1L, 10L, 100L, new BigDecimal("10.00")));
+        when(billMapper.selectByIdForUpdate(2L)).thenReturn(expenseBill(2L, 10L, 100L, new BigDecimal("20.00")));
+        // 稳定升序更新：1L 返回 0 行 -> 立即失败
+        when(billMapper.updateCategoryId(1L, 10L, 100L)).thenReturn(0);
+        when(billMapper.updateCategoryId(2L, 10L, 100L)).thenReturn(1);
+
+        ServiceException e = assertThrows(ServiceException.class,
+                () -> billService.updateBillCategoryBatch(categoryBO(10L, 100L, 1L, 2L)));
+        assertEquals(ErrorCodeConstants.BILL_BATCH_CATEGORY_UPDATE_FAILED.getCode(), e.getCode());
+        // Mockito 层确认失败路径不返回成功：1L 更新后即抛异常，2L 更新不得发生
+        verify(billMapper).updateCategoryId(1L, 10L, 100L);
+        verify(billMapper, never()).updateCategoryId(2L, 10L, 100L);
+    }
+
+    @Test
+    void updateBillCategoryBatch_firstSuccessThenZeroRows_rejected() {
+        // 前一条更新成功（1 行）后，后一条返回 0 行 -> 抛异常使整批回滚（不返回成功）
+        when(categoryMapper.selectById(100L)).thenReturn(category(100L, 0L, 1));
+        when(billMapper.selectByIdForUpdate(1L)).thenReturn(expenseBill(1L, 10L, 100L, new BigDecimal("10.00")));
+        when(billMapper.selectByIdForUpdate(2L)).thenReturn(expenseBill(2L, 10L, 100L, new BigDecimal("20.00")));
+        // 稳定升序更新：1L 成功(1)，2L 返回 0 -> 抛异常
+        when(billMapper.updateCategoryId(1L, 10L, 100L)).thenReturn(1);
+        when(billMapper.updateCategoryId(2L, 10L, 100L)).thenReturn(0);
+
+        ServiceException e = assertThrows(ServiceException.class,
+                () -> billService.updateBillCategoryBatch(categoryBO(10L, 100L, 1L, 2L)));
+        assertEquals(ErrorCodeConstants.BILL_BATCH_CATEGORY_UPDATE_FAILED.getCode(), e.getCode());
+        // 两条都已执行过 updateCategoryId（1 成功、2 失败），但方法必须抛异常而非返回成功
+        verify(billMapper).updateCategoryId(1L, 10L, 100L);
+        verify(billMapper).updateCategoryId(2L, 10L, 100L);
+        // 不返回成功：异常在返回前抛出（ServiceException）
+    }
+
+    // ==================== 钱包历史账单（includeRelatedWallet，wallet_id 或 from_wallet_id 任一端命中） ====================
+
+    /**
+     * 调用 getBillPage 并捕获传给 billMapper.selectPage 的 wrapper SQL（mock Mapper，不连库）
+     */
+    private String getBillPageSql(BillPageBO pageBO) {
+        final Wrapper<Bill>[] captured = new Wrapper[1];
+        Mockito.doAnswer(inv -> {
+            captured[0] = inv.getArgument(1);
+            return new com.bitledger.utils.PageResult<>(new ArrayList<Bill>(), 0L);
+        }).when(billMapper).selectPage(Mockito.any(com.bitledger.utils.PageParam.class), Mockito.any(Wrapper.class));
+        billService.getBillPage(pageBO);
+        return captured[0].getTargetSql();
+    }
+
+    private BillPageBO walletPageBO(Long walletId, Boolean includeRelatedWallet) {
+        BillPageBO pageBO = new BillPageBO();
+        pageBO.setLedgerId(10L);
+        pageBO.setPageNo(1);
+        pageBO.setPageSize(10);
+        pageBO.setWalletId(walletId);
+        pageBO.setIncludeRelatedWallet(includeRelatedWallet);
+        return pageBO;
+    }
+
+    @Test
+    void getBillPage_includeRelatedWallet_true_matchesEitherEnd() {
+        // flag=true 且指定 walletId：主钱包或关联钱包任一端命中（OR 分组），且与 ledger_id guard 同层 AND
+        String sql = getBillPageSql(walletPageBO(100L, true));
+
+        assertTrue(sql.contains("ledger_id = ?"), "账本边界必须保留，实际: " + sql);
+        assertTrue(sql.contains("(wallet_id = ? OR from_wallet_id = ?)"), "必须生成任一端命中分组，实际: " + sql);
+        // 单条 SQL 查询（不 UNION 不改库），同一账单只出现一行：from_wallet_id 仅出现在 OR 分组内一次
+        assertTrue(!sql.contains("UNION"), "不允许 UNION，实际: " + sql);
+        assertEquals(1, sql.split("from_wallet_id", -1).length - 1, "from_wallet_id 只能出现一次，实际: " + sql);
+        // 新筛选下 bill_time 降序 + id 兜底稳定分页
+        assertTrue(sql.contains("bill_time DESC"), "必须按 bill_time 降序，实际: " + sql);
+        assertTrue(sql.contains("id DESC"), "必须补 id 兜底保证跨页稳定，实际: " + sql);
+        assertTrue(sql.indexOf("bill_time DESC") < sql.indexOf("id DESC"), "id 兜底必须排在 bill_time 之后，实际: " + sql);
+    }
+
+    @Test
+    void getBillPage_includeRelatedWallet_falseOrNull_keepsOldSingleEndSemantics() {
+        // flag 缺省（null）或 false：保持旧单端语义，仅按 wallet_id 匹配，排序也不加 id 兜底
+        String sqlDefault = getBillPageSql(walletPageBO(100L, null));
+        String sqlFalse = getBillPageSql(walletPageBO(100L, false));
+
+        for (String sql : new String[]{sqlDefault, sqlFalse}) {
+            assertTrue(sql.contains("wallet_id = ?"), "旧路径必须保留单端 wallet_id 条件，实际: " + sql);
+            assertTrue(!sql.contains("from_wallet_id"), "旧路径不得引入关联钱包命中，实际: " + sql);
+            assertTrue(sql.contains("bill_time DESC"), "旧路径排序保持 bill_time 降序，实际: " + sql);
+            assertTrue(!sql.contains("id DESC"), "旧路径排序不应无故改动（不补 id 兜底），实际: " + sql);
+        }
+    }
+
+    @Test
+    void getBillPage_includeRelatedWallet_trueButNullWalletId_noWalletCondition() {
+        // walletId 为 null 且 flag=true：不扩大越权、不引入钱包条件，仍走 ledger owner 校验后的全列表
+        String sql = getBillPageSql(walletPageBO(null, true));
+
+        assertTrue(sql.contains("ledger_id = ?"), "全列表仍带账本边界，实际: " + sql);
+        assertTrue(!sql.contains("wallet_id = ?") && !sql.contains("from_wallet_id"), "null walletId 不得加任何钱包条件，实际: " + sql);
+        verify(ledgerService).validateLedgerOwner(10L);
+    }
+
+    @Test
+    void getBillPage_includeRelatedWallet_unauthorizedLedgerRejected() {
+        // 无权访问账本：validateLedgerOwner 抛错，不得发起分页查询
+        BillPageBO pageBO = walletPageBO(100L, true);
+        when(ledgerService.validateLedgerOwner(10L)).thenThrow(
+                ServiceExceptionUtil.exception(ErrorCodeConstants.LEDGER_NOT_EXISTS));
+
+        ServiceException e = assertThrows(ServiceException.class, () -> billService.getBillPage(pageBO));
+        assertEquals(ErrorCodeConstants.LEDGER_NOT_EXISTS.getCode(), e.getCode());
+        verify(billMapper, never()).selectPage(Mockito.any(com.bitledger.utils.PageParam.class), Mockito.any(Wrapper.class));
+    }
+
+    @Test
+    void getBillPage_includeRelatedWallet_paginationCountAndOrder() {
+        // 分页 count/order 可行：total 透传、list 原样返回、wrapper 带 OR 分组与稳定排序
+        BillPageBO pageBO = walletPageBO(100L, true);
+        java.util.List<Bill> bills = new ArrayList<>();
+        bills.add(expenseBill(3L, 10L, 100L, new BigDecimal("30.00")));
+        bills.add(expenseBill(2L, 10L, 200L, new BigDecimal("20.00")));
+        final Wrapper<Bill>[] captured = new Wrapper[1];
+        Mockito.doAnswer(inv -> {
+            captured[0] = inv.getArgument(1);
+            return new com.bitledger.utils.PageResult<>(bills, 2L);
+        }).when(billMapper).selectPage(Mockito.any(com.bitledger.utils.PageParam.class), Mockito.any(Wrapper.class));
+
+        com.bitledger.utils.PageResult<Bill> result = billService.getBillPage(pageBO);
+
+        assertEquals(Long.valueOf(2L), result.getTotal(), "分页 total 由 selectPage 透传，count 可行");
+        assertEquals(2, result.getList().size());
+        String sql = captured[0].getTargetSql();
+        assertTrue(sql.contains("(wallet_id = ? OR from_wallet_id = ?)"), "分页路径同样带 OR 分组，实际: " + sql);
+        assertTrue(sql.contains("bill_time DESC") && sql.contains("id DESC"), "分页路径带稳定排序，实际: " + sql);
     }
 }

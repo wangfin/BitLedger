@@ -9,6 +9,7 @@ import com.bitledger.pojo.DeviceSession;
 import com.bitledger.pojo.User;
 import com.bitledger.pojo.WebauthnCredential;
 import com.bitledger.pojo.vo.WebAuthnOptionsVO;
+import com.bitledger.pojo.vo.WebAuthnStatusVO;
 import com.bitledger.pojo.vo.WebAuthnUnlockResultVO;
 import com.bitledger.service.JwtUtils;
 import com.bitledger.service.LoginUserContext;
@@ -71,9 +72,19 @@ class WebAuthnServiceImplTest {
     private DeviceSessionMapper deviceSessionMapper;
     private UserMapper userMapper;
     private JwtUtils jwtUtils;
+    private com.bitledger.service.LoginSessionService loginSessionService;
     private StringRedisTemplate redis;
     private ValueOperations<String, String> valueOps;
     private ObjectMapper objectMapper;
+
+    private static String sha256Hex(String value) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(digest);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
 
     @BeforeEach
     void setUp() {
@@ -90,6 +101,7 @@ class WebAuthnServiceImplTest {
         deviceSessionMapper = mock(DeviceSessionMapper.class);
         userMapper = mock(UserMapper.class);
         jwtUtils = mock(JwtUtils.class);
+        loginSessionService = mock(com.bitledger.service.LoginSessionService.class);
         redis = mock(StringRedisTemplate.class);
         valueOps = mock(ValueOperations.class);
         objectMapper = new ObjectMapper();
@@ -99,6 +111,7 @@ class WebAuthnServiceImplTest {
         inject(service, "deviceSessionMapper", deviceSessionMapper);
         inject(service, "userMapper", userMapper);
         inject(service, "jwtUtils", jwtUtils);
+        inject(service, "loginSessionService", loginSessionService);
         inject(service, "stringRedisTemplate", redis);
         inject(service, "objectMapper", objectMapper);
 
@@ -297,7 +310,7 @@ class WebAuthnServiceImplTest {
         ServiceException ex = assertThrows(ServiceException.class,
                 () -> service.finishUnlock("secret-old", assertionJson("Y3JlZDE")));
         assertEquals(ErrorCodeConstants.WEBAUTHN_COUNTER_ERROR.getCode(), ex.getCode());
-        verify(deviceSessionMapper).revoke(9L, 7L);
+        verify(deviceSessionMapper).revokeIfActiveHash(9L, 7L, "hash-old");
     }
 
     // ==================== session 过期/撤销/越权 ====================
@@ -307,7 +320,7 @@ class WebAuthnServiceImplTest {
         when(deviceSessionMapper.selectOne(any())).thenReturn(session(9L, 7L, "hash", LocalDateTime.now().minusDays(1)));
         ServiceException ex = assertThrows(ServiceException.class, () -> service.startUnlock("secret"));
         assertEquals(ErrorCodeConstants.DEVICE_SESSION_EXPIRED.getCode(), ex.getCode());
-        verify(deviceSessionMapper).revoke(9L, 7L);
+        verify(deviceSessionMapper).revokeIfActiveHash(9L, 7L, "hash");
     }
 
     @Test
@@ -321,6 +334,127 @@ class WebAuthnServiceImplTest {
         when(deviceSessionMapper.selectOne(any())).thenReturn(null);
         ServiceException ex = assertThrows(ServiceException.class, () -> service.startUnlock("unknown"));
         assertEquals(ErrorCodeConstants.DEVICE_SESSION_INVALID.getCode(), ex.getCode());
+    }
+
+    // ==================== status：当前设备状态语义（仅本浏览器） ====================
+
+    @Test
+    void status_missingCookie_deviceSessionInactive() {
+        // 已登录 + 有凭据，但未携带 Cookie → credentialEnabled=true，deviceSessionActive=false，
+        // 且不得执行会话查询（无 Cookie 不查询，避免按空值统计/泄露）
+        login(7L, "user7");
+        when(credentialMapper.selectCount(any())).thenReturn(1L);
+        WebAuthnStatusVO vo = service.getStatus(null);
+        assertEquals(true, vo.getEnabled());
+        assertEquals(true, vo.getCredentialEnabled());
+        assertEquals(false, vo.getDeviceSessionActive());
+        verify(deviceSessionMapper, never()).selectOne(any());
+    }
+
+    @Test
+    void status_emptyCookie_deviceSessionInactive() {
+        login(7L, "user7");
+        when(credentialMapper.selectCount(any())).thenReturn(1L);
+        WebAuthnStatusVO vo = service.getStatus("");
+        assertEquals(false, vo.getDeviceSessionActive());
+        verify(deviceSessionMapper, never()).selectOne(any());
+    }
+
+    @Test
+    void status_validCookieForCurrentUser_active() {
+        // 当前用户自己的会话：未撤销 + 未过期 + 关联凭据仍启用 → true
+        login(7L, "user7");
+        when(credentialMapper.selectCount(any())).thenReturn(1L);
+        when(deviceSessionMapper.selectOne(any()))
+                .thenReturn(session(9L, 7L, "hash", LocalDateTime.now().plusDays(20)));
+        WebauthnCredential cred = credential(10L, 7L, "Y3JlZDE", 1L);
+        when(credentialMapper.selectById(10L)).thenReturn(cred);
+
+        WebAuthnStatusVO vo = service.getStatus("cookie-secret");
+        assertEquals(true, vo.getCredentialEnabled());
+        assertEquals(true, vo.getDeviceSessionActive());
+    }
+
+    @Test
+    void status_expiredCookie_inactive() {
+        login(7L, "user7");
+        when(credentialMapper.selectCount(any())).thenReturn(1L);
+        when(deviceSessionMapper.selectOne(any()))
+                .thenReturn(session(9L, 7L, "hash", LocalDateTime.now().minusDays(1)));
+        WebAuthnStatusVO vo = service.getStatus("cookie-secret");
+        assertEquals(false, vo.getDeviceSessionActive());
+    }
+
+    @Test
+    void status_revokedSession_inactive() {
+        // 会话已撤销：按未撤销过滤查不到 → selectOne 返回 null → false，不抛错
+        login(7L, "user7");
+        when(credentialMapper.selectCount(any())).thenReturn(1L);
+        when(deviceSessionMapper.selectOne(any())).thenReturn(null);
+        WebAuthnStatusVO vo = service.getStatus("cookie-secret");
+        assertEquals(false, vo.getDeviceSessionActive());
+    }
+
+    @Test
+    void status_otherUsersCookie_inactive() {
+        // 他人会话的 Cookie：只返回 false，不得撤销他人会话、不泄露存在性
+        login(7L, "user7");
+        when(credentialMapper.selectCount(any())).thenReturn(1L);
+        when(deviceSessionMapper.selectOne(any()))
+                .thenReturn(session(8L, 8L, "hash", LocalDateTime.now().plusDays(20)));
+        WebAuthnStatusVO vo = service.getStatus("other-users-cookie");
+        assertEquals(false, vo.getDeviceSessionActive());
+        verify(deviceSessionMapper, never()).revoke(any(), any());
+    }
+
+    @Test
+    void status_credentialRevoked_inactive() {
+        // 会话有效但关联凭据已关闭/撤销 → 不可信
+        login(7L, "user7");
+        when(credentialMapper.selectCount(any())).thenReturn(1L);
+        when(deviceSessionMapper.selectOne(any()))
+                .thenReturn(session(9L, 7L, "hash", LocalDateTime.now().plusDays(20)));
+        WebauthnCredential cred = credential(10L, 7L, "Y3JlZDE", 1L);
+        cred.setStatus(1);
+        when(credentialMapper.selectById(10L)).thenReturn(cred);
+        WebAuthnStatusVO vo = service.getStatus("cookie-secret");
+        assertEquals(false, vo.getDeviceSessionActive());
+    }
+
+    @Test
+    void status_credentialOfOtherUser_inactive() {
+        // 会话属于当前用户但凭据归属他人（数据异常/越权残留）→ 不可信
+        login(7L, "user7");
+        when(credentialMapper.selectCount(any())).thenReturn(1L);
+        when(deviceSessionMapper.selectOne(any()))
+                .thenReturn(session(9L, 7L, "hash", LocalDateTime.now().plusDays(20)));
+        WebauthnCredential cred = credential(10L, 8L, "Y3JlZDE", 1L);
+        when(credentialMapper.selectById(10L)).thenReturn(cred);
+        WebAuthnStatusVO vo = service.getStatus("cookie-secret");
+        assertEquals(false, vo.getDeviceSessionActive());
+    }
+
+    @Test
+    void status_notLoggedIn_credentialAndSessionInactive() {
+        // 未登录（无 JWT）：不查询凭据/会话，仅返回功能开关
+        LoginUserContext.clear();
+        WebAuthnStatusVO vo = service.getStatus("cookie-secret");
+        assertEquals(true, vo.getEnabled());
+        assertEquals(false, vo.getCredentialEnabled());
+        assertEquals(false, vo.getDeviceSessionActive());
+        verify(credentialMapper, never()).selectCount(any());
+        verify(deviceSessionMapper, never()).selectOne(any());
+    }
+
+    @Test
+    void status_featureDisabled_enabledFalse() {
+        properties.setEnabled(false);
+        service.init();
+        login(7L, "user7");
+        WebAuthnStatusVO vo = service.getStatus("cookie-secret");
+        assertEquals(false, vo.getEnabled());
+        assertEquals(false, vo.getCredentialEnabled());
+        assertEquals(false, vo.getDeviceSessionActive());
     }
 
     // ==================== secret CAS 轮换 ====================
@@ -378,7 +512,7 @@ class WebAuthnServiceImplTest {
         LoginUserContext.clear();
         when(deviceSessionMapper.selectOne(any())).thenReturn(session(9L, 7L, "hash", LocalDateTime.now().plusDays(20)));
         service.logout("secret");
-        verify(deviceSessionMapper).revoke(9L, 7L);
+        verify(deviceSessionMapper).revokeIfActiveHash(eq(9L), eq(7L), anyString());
     }
 
     @Test
@@ -396,6 +530,41 @@ class WebAuthnServiceImplTest {
         service.logout(null);
         service.logout("");
         verify(deviceSessionMapper, never()).revoke(any(), any());
+    }
+
+    @Test
+    void logout_validOldProofWithMissingRotatedCookieIsTargetedNoop() {
+        when(deviceSessionMapper.selectOne(any())).thenReturn(null);
+        service.logout("old-rotated-secret", "old-valid-proof");
+        verify(loginSessionService).validateDeviceRevokeProof("old-valid-proof", "logout");
+        verify(deviceSessionMapper, never()).revokeIfActiveHash(any(), any(), anyString());
+    }
+
+    @Test
+    void logoutOldProofNeverRetargetsCurrentCookieSession() {
+        String currentCookie = "current-device-cookie";
+        String currentHash = sha256Hex(currentCookie);
+        DeviceSession current = session(12L, 7L, currentHash, LocalDateTime.now().plusDays(2));
+        when(deviceSessionMapper.selectOne(any())).thenReturn(current);
+        when(loginSessionService.verifyDeviceRevokeProof(7L, 12L, currentHash, "old-proof", "logout")).thenReturn(false);
+        service.logout(currentCookie, "old-proof");
+        verify(deviceSessionMapper, never()).revokeIfActiveHash(any(), any(), anyString());
+    }
+
+    @Test
+    void logoutRetryAfterDeviceStoreFailureUsesSameProofAndTarget() {
+        String cookie = "device-cookie-for-retry";
+        String hash = sha256Hex(cookie);
+        DeviceSession target = session(15L, 7L, hash, LocalDateTime.now().plusDays(2));
+        when(deviceSessionMapper.selectOne(any())).thenReturn(target);
+        when(loginSessionService.verifyDeviceRevokeProof(7L, 15L, hash, "same-proof", "logout")).thenReturn(true);
+        when(deviceSessionMapper.revokeIfActiveHash(15L, 7L, hash))
+                .thenThrow(new org.springframework.dao.TransientDataAccessResourceException("temporary"))
+                .thenReturn(1);
+        assertThrows(org.springframework.dao.TransientDataAccessResourceException.class,
+                () -> service.logout(cookie, "same-proof"));
+        service.logout(cookie, "same-proof");
+        verify(deviceSessionMapper, org.mockito.Mockito.times(2)).revokeIfActiveHash(15L, 7L, hash);
     }
 
     @Test

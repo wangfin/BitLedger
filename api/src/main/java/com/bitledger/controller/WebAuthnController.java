@@ -35,12 +35,16 @@ public class WebAuthnController {
     private WebAuthnCookieBuilder cookieBuilder;
 
     @Resource
+    private com.bitledger.config.LoginSessionCookieBuilder loginSessionCookieBuilder;
+
+    @Resource
     private WebAuthnProperties properties;
 
     @GetMapping("/status")
-    @Operation(summary = "设备验证安全状态（当前用户）")
-    public WebAuthnStatusVO status() {
-        return webAuthnService.getStatus();
+    @Operation(summary = "设备验证安全状态（当前用户 + 当前浏览器可信设备状态）")
+    public WebAuthnStatusVO status(@org.springframework.web.bind.annotation.CookieValue(
+            value = "${bitledger.webauthn.cookie-name:bitledger_device}", required = false) Cookie cookie) {
+        return webAuthnService.getStatus(cookieValue(cookie));
     }
 
     @PostMapping("/register/options")
@@ -86,9 +90,14 @@ public class WebAuthnController {
                                                @org.springframework.web.bind.annotation.CookieValue(
                                                        value = "${bitledger.webauthn.cookie-name:bitledger_device}", required = false) Cookie cookie,
                                                HttpServletResponse response) {
-        WebAuthnUnlockResultVO result = webAuthnService.finishUnlock(cookieValue(cookie), bo.getCredentialJson());
+        WebAuthnUnlockResultVO result = webAuthnService.finishUnlock(cookieValue(cookie), bo.getCredentialJson(), Boolean.TRUE.equals(bo.getRecoverySupported()));
         // unlock 成功后 Cookie 已轮换为新 secret，回写
         cookieBuilder.addCookie(response, result.getCookieValue(), result.getExpiresTime());
+        // 同策略建立普通登录会话：真 WebAuthn 断言通过后下发恢复 Cookie（WebAuthn 已校验 origin）
+        if (result.getSessionCookieSecret() != null) {
+            loginSessionCookieBuilder.addCookie(response, result.getSessionCookieSecret(),
+                    result.getSessionExpiresAtEpochMillis());
+        }
         return result;
     }
 
@@ -99,11 +108,10 @@ public class WebAuthnController {
     }
 
     @PostMapping("/disable/verify")
-    @Operation(summary = "关闭设备验证（已登录 + 断言），撤销凭据与会话并清 Cookie")
+    @Operation(summary = "关闭设备验证（已登录 + 断言），撤销凭据与会话")
     public void disableVerify(@Valid @RequestBody WebAuthnAssertionBO bo,
                               HttpServletResponse response) {
         webAuthnService.disable(bo.getCredentialJson());
-        cookieBuilder.clearCookie(response);
     }
 
     private String cookieValue(Cookie cookie) {

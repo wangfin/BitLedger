@@ -80,6 +80,16 @@ bitledger:
     cookie-secure: ${WEBAUTHN_COOKIE_SECURE:true} # Cookie Secure 属性（prod 强制 true；置 false 会被 WebAuthnProperties 启动校验拒绝 fail-fast）
 
 # --- #################### Token Monitor 监控（上游代理读取，仅浏览器 H5 使用）####################
+# --- #################### 普通登录会话（网页恢复 Cookie）####################
+# 默认关闭；启用需整 LOGIN_SESSION_ENABLED=true 且在 HTTPS 下 cookie-secure=true。
+  login-session:
+    enabled: ${LOGIN_SESSION_ENABLED:false} # 普通会话恢复开关（默认关闭=旧行为）
+    cookie-name: ${LOGIN_SESSION_COOKIE_NAME:bitledger_session} # 恢复 Cookie 名称
+    cookie-path: /api/auth # 恢复 Cookie 路径
+    cookie-secure: ${LOGIN_SESSION_COOKIE_SECURE:true} # prod 强制 true（false 会被配置校验 fail-fast）
+    absolute-hours: ${LOGIN_SESSION_ABSOLUTE_HOURS:12} # 绝对期限（小时，固定不滑动，上限 12）
+    idle-minutes: ${LOGIN_SESSION_IDLE_MINUTES:30} # 空闲锁定（分钟，上限 30）
+    origins: ${LOGIN_SESSION_ORIGINS:} # 可信来源白名单（精确 HTTPS origin，逗号分隔；启用时缺失拒绝启动）
   token-monitor:
     enabled: ${TOKEN_MONITOR_ENABLED:false} # Token Monitor 监控功能开关（生产默认关闭，需显式开启）
     base-url: ${TOKEN_MONITOR_BASE_URL:} # 上游 HTTPS origin（如 https://monitor.example.com），禁止带 /monitor/api/stats 路径/query/user-info
@@ -89,3 +99,39 @@ bitledger:
     allowed-hosts: ${TOKEN_MONITOR_ALLOWED_HOSTS:} # 上游 host 白名单（逗号分隔，精确匹配、不区分大小写；默认空=fail-closed 拒绝一切，生产必须显式配置）
     connect-timeout-ms: 5000 # 上游连接超时（毫秒）
     request-timeout-ms: 10000 # 上游请求超时（毫秒）
+
+# --- #################### MCP 只读 Server（OpenCode 等外部 AI 客户端只读查财务数据）####################
+# 生产默认关闭（独立端点 404）。开启前必须先经登录态 REST 创建 MCP 授权 Token（POST /user/mcp-token/create），
+# 并把 Token 配置到 OpenCode 的 mcp.servers.bitledger.headers.Authorization（环境变量注入，不写真实值）。
+  mcp:
+    enabled: ${MCP_ENABLED:false} # MCP Server 开关（生产默认关闭；启用后公网端点 /api/mcp，需确保 Nginx /api 反代已覆盖）
+    endpoint-path: ${MCP_ENDPOINT_PATH:/mcp} # Streamable HTTP 端点路径（后端原始路径；Nginx /api 反代后公网为 /api/mcp）
+    page-size-max: ${MCP_PAGE_SIZE_MAX:50} # 账单分页单页条数上限（禁止 pageSize=-1/0 不分页）
+    max-page-no: ${MCP_MAX_PAGE_NO:100} # 分页最大页数
+    max-list-items: ${MCP_MAX_LIST_ITEMS:500} # 列表/统计单次返回条目硬上限（截断带元数据）
+    request-rate-per-minute: ${MCP_REQUEST_RATE_PER_MINUTE:120} # 每 Token 每分钟请求数上限
+    max-daily-rows: ${MCP_MAX_DAILY_ROWS:50000} # 每 Token 每日累计返回行数上限（进程内配额，重启重置、多实例不共享）
+    quota-max-entries: ${MCP_QUOTA_MAX_ENTRIES:512} # 配额表容量上限（防无界 map）
+
+  # 读写档总闸（默认关闭）：显式关闭时拒绝新 write 档签发，并阻断新旧所有 MCP 金融写/草稿写/备注修复执行准入；
+  # 不追溯取消已准入事务，不影响只读工具与既有有效授权的回执查询；不会打开任何原本关闭的旧路径。
+  mcp-write:
+    enabled: ${MCP_WRITE_ENABLED:false} # MCP 读写档总闸（ENV MCP_WRITE_ENABLED，非 secret）
+
+  bill-batch:
+    enabled: ${BILL_BATCH_ENABLED:false} # 批量账单独立开关（默认关闭；同时控制 JWT 批次接口与两个 MCP 草稿工具）
+    autonomous-enabled: ${BILL_BATCH_AUTONOMOUS_ENABLED:false} # 自主导入金融写独立开关（默认关闭；控制 commit_bill_batch 注册/执行与 bill_import 授权创建，不改变人工站内确认）；回退旧 JAR 前须先撤销含 bill_import 的 Token
+    ingress-enabled: ${BILL_BATCH_INGRESS_ENABLED:false} # 本地受限接入独立开关（默认关闭；控制 MCP 独立二进制上传 Servlet 与 list_bill_batches；上传只建草稿、不入账）
+    fast-apply-enabled: ${BILL_BATCH_FAST_APPLY_ENABLED:false} # 精确选集快速入账独立开关（默认关闭；控制 bill_apply/bill_apply_exception 授权与 apply_bill_import/get_bill_import_receipt 注册/执行，不改变旧 bill_import 全量提交）
+    unknown-type-exception-enabled: ${BILL_BATCH_UNKNOWN_TYPE_EXCEPTION_ENABLED:false} # UNKNOWN_TYPE 普通收支例外开关（默认关闭；仅在 fast-apply-enabled 同时开启时允许 bill_apply_exception 提交有来源证据的例外行）
+    structured-enabled: ${BILL_BATCH_STRUCTURED_ENABLED:false} # 本地整理结构化直接入账开关（默认关闭；控制 bill_structured 授权、submit_structured_bills 与 get_structured_bill_receipt；不改变旧上传/旧整批/精确选集/备注语义）
+
+  bill-remark-repair:
+    enabled: ${BILL_REMARK_REPAIR_ENABLED:false} # 历史备注专用修复开关（默认关闭；仅备注列条件更新，不授予业务读/入账/回执）
+    manifest-sha256: ${BILL_REMARK_REPAIR_MANIFEST_SHA256:} # 唯一允许执行的规范化清单 SHA-256（空=未批准任何清单，fail-closed）
+
+  # 受限补录：只执行服务端固定的已批准逐行清单，默认关闭；客户端不能提供/覆盖金额、类型、来源指纹或跳过项。
+  mcp-restricted-commit:
+    enabled: ${MCP_RESTRICTED_COMMIT_ENABLED:false} # 受限补录独立开关（默认关闭；仍需 write 档、MCP_WRITE_ENABLED、单账本/指定 Token/短期清单）
+    manifest-file: ${MCP_RESTRICTED_COMMIT_MANIFEST_FILE:} # 已批准清单位置（file:/... 或 classpath:...；空=未配置）
+    manifest-sha256: ${MCP_RESTRICTED_COMMIT_MANIFEST_SHA256:} # 清单规范化文本 SHA-256（空=未批准任何清单，fail-closed）

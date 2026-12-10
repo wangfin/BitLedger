@@ -19,6 +19,7 @@ import com.bitledger.service.BillImportExportService;
 import com.bitledger.service.CategoryKeywordService;
 import com.bitledger.service.LedgerService;
 import com.bitledger.service.LoginUserContext;
+import com.bitledger.service.WechatWalletMergeMapping;
 import com.bitledger.utils.MoneyUtils;
 import com.bitledger.utils.ServiceExceptionUtil;
 import cn.idev.excel.EasyExcel;
@@ -43,6 +44,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Objects;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -163,14 +165,26 @@ public class BillImportExportServiceImpl implements BillImportExportService {
         }
         // 只读模式构建预览（不写库、不生成真实 id）
         ImportContext ctx = new ImportContext(true, ledgerId);
+        Long userId = LoginUserContext.getUserId();
+        Set<String> plannedKeys = new HashSet<>();
+        int duplicateRows = 0;
         for (ParsedRow row : parseResult.rows) {
-            resolveWallet(row, ctx);
+            Wallet wallet = resolveWallet(row, ctx);
             resolveCategory(row, ctx);
+            // 仅两个合并对在旧源确实已归档后使用旧 ID + 目标 ID 双指纹；迁移前保持每钱包独立指纹
+            List<String> keys = candidateUniqueKeys(userId, row, wallet, ctx);
+            if (keys.size() > 1) {
+                if (findDuplicateKey(keys, plannedKeys) != null) {
+                    duplicateRows++;
+                } else {
+                    plannedKeys.add(keys.get(0));
+                }
+            }
         }
         BillImportPreviewVO vo = new BillImportPreviewVO();
         vo.setTotalRows(parseResult.rows.size() + parseResult.errors.size());
-        vo.setValidRows(parseResult.rows.size());
-        vo.setSkipRows(parseResult.errors.size());
+        vo.setValidRows(parseResult.rows.size() - duplicateRows);
+        vo.setSkipRows(parseResult.errors.size() + duplicateRows);
         vo.setPrivateCategories(ctx.newCategories);
         vo.setPrivateWallets(ctx.newWallets);
         vo.setErrors(parseResult.errors);
@@ -201,12 +215,15 @@ public class BillImportExportServiceImpl implements BillImportExportService {
             if (wallet == null || category == null) {
                 continue;
             }
-            // 生成去重指纹，已存在则跳过
-            String uniqueKey = buildUniqueKey(userId, row.billType, wallet.getId(), row.amount, row.billTime, row.remark);
-            if (billMapper.selectCountByUniqueKey(uniqueKey) > 0) {
+            // 生成去重指纹：仅两个合并对在旧源确实已归档后同时用旧 ID + 目标 ID；
+            // 迁移前及迁移前两钱包各自启用时保持原公式/原行为。
+            // 同批重复由本事务内已插入行 + 既有 uk_unique_key 约束兜底，不新增框架。
+            List<String> keys = candidateUniqueKeys(userId, row, wallet, ctx);
+            if (keys.isEmpty() || findDuplicateKey(keys, null) != null) {
                 skipped++;
                 continue;
             }
+            String uniqueKey = keys.get(0);
             // 插入账单
             Bill bill = new Bill();
             bill.setLedgerId(ledgerId);
@@ -453,8 +470,9 @@ public class BillImportExportServiceImpl implements BillImportExportService {
                 .eq(Wallet::getLedgerId, ctx.ledgerId)
                 .eq(Wallet::getName, name));
         if (existing != null) {
-            ctx.walletByIdName.put(name, existing);
-            return existing;
+            Wallet mapped = resolveMappedWallet(existing, ctx.ledgerId);
+            ctx.walletByIdName.put(name, mapped);
+            return mapped;
         }
         // 新建钱包
         Wallet wallet = new Wallet();
@@ -478,6 +496,90 @@ public class BillImportExportServiceImpl implements BillImportExportService {
         ctx.newWalletCount++;
         ctx.walletByIdName.put(name, wallet);
         return wallet;
+    }
+
+    /**
+     * 仅两个合并对的已归档旧钱包归并到固定目标；迁移前旧钱包仍启用时保持原基线；
+     * 其它停用钱包也保持原基线（继续按同名钱包写入）。
+     */
+    private Wallet resolveMappedWallet(Wallet existing, Long ledgerId) {
+        if (!WechatWalletMergeMapping.isArchivedSource(ledgerId, existing.getId(), existing.getStatus())) {
+            return existing;
+        }
+        Long targetId = WechatWalletMergeMapping.targetIdForSource(ledgerId, existing.getId());
+        Wallet target = targetId == null ? null : walletMapper.selectById(targetId);
+        if (target == null || !Objects.equals(target.getLedgerId(), ledgerId)
+                || (target.getStatus() != null && target.getStatus() != 0)) {
+            throw ServiceExceptionUtil.exception(ErrorCodeConstants.WALLET_ARCHIVED);
+        }
+        return target;
+    }
+
+    /**
+     * 既有指纹公式不变；仅两个合并对在旧源确实已归档后额外返回旧/目标另一端指纹。
+     * 迁移前两钱包都启用时保持每钱包独立指纹，避免把本已不同的账单误去重。
+     * 返回顺序固定：当前解析钱包的指纹在前，对端指纹在后。
+     */
+    private List<String> candidateUniqueKeys(Long userId, ParsedRow row, Wallet wallet, ImportContext ctx) {
+        if (wallet == null) {
+            return new ArrayList<>(0);
+        }
+        List<String> keys = new ArrayList<>(2);
+        keys.add(buildUniqueKey(userId, row.billType, wallet.getId(), row.amount, row.billTime, row.remark));
+        Long counterpart = WechatWalletMergeMapping.counterpartId(wallet.getLedgerId(), wallet.getId());
+        if (counterpart != null && isMergeArchived(wallet.getLedgerId(), ctx)) {
+            keys.add(buildUniqueKey(userId, row.billType, counterpart, row.amount, row.billTime, row.remark));
+        }
+        return keys;
+    }
+
+    /**
+     * 归档事实：旧源已停用、余额已归零、目标仍启用，且旧钱包只剩迁移保留的自划转引用。
+     * 仅凭“停用”不足以证明迁移完成；停用但未合并的旧钱包仍按原每钱包独立指纹。
+     * 每个导入/预览上下文按账本缓存，避免逐行查账单。
+     */
+    private boolean isMergeArchived(Long ledgerId, ImportContext ctx) {
+        return ctx.mergeArchivedByLedger.computeIfAbsent(ledgerId, this::isMergeArchivedNow);
+    }
+
+    private boolean isMergeArchivedNow(Long ledgerId) {
+        Long sourceId = WechatWalletMergeMapping.sourceIdForLedger(ledgerId);
+        if (sourceId == null) {
+            return false;
+        }
+        Long targetId = WechatWalletMergeMapping.targetIdForSource(ledgerId, sourceId);
+        if (targetId == null) {
+            return false;
+        }
+        Wallet source = walletMapper.selectById(sourceId);
+        Wallet target = walletMapper.selectById(targetId);
+        if (source == null || target == null
+                || !Objects.equals(source.getLedgerId(), ledgerId)
+                || !Objects.equals(target.getLedgerId(), ledgerId)) {
+            return false;
+        }
+        if (source.getStatus() == null || source.getStatus() == 0
+                || source.getBalance() == null || source.getBalance().signum() != 0
+                || target.getStatus() == null || target.getStatus() != 0) {
+            return false;
+        }
+        return billMapper.countReferences(ledgerId, sourceId)
+                == billMapper.countTransferSelfPair(ledgerId, sourceId, targetId);
+    }
+
+    /**
+     * 任一候选指纹已存在（或本预览批次已规划）即视为重复。
+     */
+    private String findDuplicateKey(List<String> keys, Set<String> plannedKeys) {
+        for (String key : keys) {
+            if (plannedKeys != null && plannedKeys.contains(key)) {
+                return key;
+            }
+            if (billMapper.selectCountByUniqueKey(key) > 0) {
+                return key;
+            }
+        }
+        return null;
     }
 
     /**
@@ -705,7 +807,7 @@ public class BillImportExportServiceImpl implements BillImportExportService {
     }
 
     /**
-     * 联动更新钱包余额：支出减、收入加，使用数据库原子更新
+     * 联动更新钱包余额：支出减、收入加，使用数据库原子更新（保持原基线；其它停用钱包不受影响）。
      */
     private void updateWalletBalance(Long walletId, Integer type, BigDecimal amount) {
         BigDecimal delta = type == TYPE_EXPENSE ? amount.negate() : amount;
@@ -1060,6 +1162,7 @@ public class BillImportExportServiceImpl implements BillImportExportService {
         private final Long ledgerId;
         private long syntheticIdBase = -1000L;
         private final Map<String, Wallet> walletByIdName = new HashMap<>();
+        private final Map<Long, Boolean> mergeArchivedByLedger = new HashMap<>();
         private final Map<String, Category> categoryByKey = new HashMap<>();
         private final List<BillImportPreviewVO.WalletCreateVO> newWallets = new ArrayList<>();
         private final List<BillImportPreviewVO.CategoryCreateVO> newCategories = new ArrayList<>();

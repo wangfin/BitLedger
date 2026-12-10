@@ -695,3 +695,103 @@ CREATE TABLE IF NOT EXISTS `system_device_session` (
     KEY `idx_credential_id` (`webauthn_credential_id`)
 ) ENGINE = InnoDB AUTO_INCREMENT = 1 DEFAULT CHARSET = utf8mb4 COMMENT = '可信设备会话表（WebAuthn 解锁凭证）';
 
+-- ====================================================================
+-- MCP 只读授权 Token（2026-09-30）
+-- ====================================================================
+-- 说明：仅 CREATE TABLE IF NOT EXISTS 空表，不改现有表/行；重复执行幂等。
+-- 安全：Token 高熵明文仅创建时展示一次，服务端只存 SHA-256 摘要（token_hash 唯一）+ 展示前缀；
+--      授权绑定明确 ledger_ids（JSON 数组文本），不自动授权未来账本；scope 区分是否含账单备注；
+--      普通 REST（JWT）不接受 MCP Token。本表不纳入数据备份（备份不含授权 secret，即使导出也只有摘要）。
+-- ======================== MCP 只读授权 Token 表 ========================
+CREATE TABLE IF NOT EXISTS `system_mcp_token` (
+    `id`            bigint       NOT NULL AUTO_INCREMENT COMMENT '授权编号',
+    `user_id`       bigint       NOT NULL COMMENT '所属用户编号',
+    `name`          varchar(64)  NOT NULL COMMENT '授权名称（用户自定义备注，用于列表识别）',
+    `token_hash`    char(64)     NOT NULL COMMENT 'Token 明文 SHA-256 摘要（64 位十六进制，唯一；明文不落库）',
+    `token_prefix`  varchar(16)  NOT NULL COMMENT 'Token 明文前缀（用于列表识别，如 bmcp_a1b2c3d4e5，不泄露完整 Token）',
+    `ledger_ids`    varchar(1024) NOT NULL COMMENT '授权账本编号（JSON 数组文本，如 [1,2,3]；空数组=无账本）',
+    `scope`         varchar(32)  NOT NULL DEFAULT 'read' COMMENT '授权作用域（read 只读不含备注；read_with_remark 只读含账单备注）',
+    `expires_time`  datetime     DEFAULT NULL COMMENT '过期时间（NULL=永不过期；当前实现创建时必填过期天数）',
+    `status`        tinyint      NOT NULL DEFAULT 0 COMMENT '状态（0启用 1撤销/禁用）',
+    `revoked_time`  datetime     DEFAULT NULL COMMENT '撤销时间（status=1 时填写）',
+    `last_used_time` datetime    DEFAULT NULL COMMENT '最近一次使用时间（鉴权成功时更新）',
+    `create_time`   datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time`   datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `creator`       varchar(64)  DEFAULT '' COMMENT '创建者',
+    `updater`       varchar(64)  DEFAULT '' COMMENT '更新者',
+    `deleted`       bit(1)       NOT NULL DEFAULT b'0' COMMENT '是否删除（0否 1是）',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_token_hash` (`token_hash`),
+    KEY `idx_user_id` (`user_id`)
+) ENGINE = InnoDB AUTO_INCREMENT = 1 DEFAULT CHARSET = utf8mb4 COMMENT = 'MCP 只读授权 Token 表';
+
+-- ======================== 批量账单草稿（2026-11-16；仅结构同步，生产使用独立幂等迁移） ========================
+DROP TABLE IF EXISTS `bill_batch`;
+CREATE TABLE `bill_batch` (
+    `id`                    bigint         NOT NULL AUTO_INCREMENT COMMENT '批次编号',
+    `user_id`               bigint         NOT NULL COMMENT '所属用户编号',
+    `ledger_id`             bigint         NOT NULL COMMENT '所属账本编号',
+    `source_type`           varchar(32)    NOT NULL COMMENT '来源类型（ALIPAY_DETAIL/ALIPAY_FLOW/WECHAT_XLSX）',
+    `source_account_alias`  varchar(64)    NOT NULL COMMENT '用户显式选择的来源账户别名（不是钱包）',
+    `request_key`           varchar(64)    DEFAULT NULL COMMENT '上传请求幂等键（同键异内容拒绝）',
+    `input_hash`            char(64)       NOT NULL COMMENT '原始上传字节 SHA-256',
+    `content_hash`          char(64)       NOT NULL COMMENT '当前草稿内容 SHA-256',
+    `status`                tinyint        NOT NULL DEFAULT 0 COMMENT '状态（0草稿 1已提交）',
+    `version`               int            NOT NULL DEFAULT 0 COMMENT '草稿版本',
+    `total_rows`            int            NOT NULL DEFAULT 0 COMMENT '源交易行数',
+    `ready_rows`            int            NOT NULL DEFAULT 0 COMMENT '可提交行数',
+    `pending_rows`          int            NOT NULL DEFAULT 0 COMMENT '待处理行数',
+    `excluded_rows`         int            NOT NULL DEFAULT 0 COMMENT '明确不导入行数',
+    `income_amount`         decimal(15, 2) NOT NULL DEFAULT 0.00 COMMENT '收入方向金额',
+    `expense_amount`        decimal(15, 2) NOT NULL DEFAULT 0.00 COMMENT '支出方向金额',
+    `unknown_amount`        decimal(15, 2) NOT NULL DEFAULT 0.00 COMMENT '方向未知金额',
+    `expires_time`          datetime       NOT NULL COMMENT '草稿不可继续使用时间',
+    `submitted_time`        datetime       DEFAULT NULL COMMENT '确认入账时间',
+    `receipt`               text           COMMENT '稳定提交回执 JSON',
+    `last_request_key`      varchar(64)    DEFAULT NULL COMMENT '最近一次 prepare 请求键',
+    `last_request_hash`     char(64)       DEFAULT NULL COMMENT '最近一次 prepare 请求内容摘要',
+    `create_time`           datetime       NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time`           datetime       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `creator`               varchar(64)    DEFAULT '' COMMENT '创建者',
+    `updater`               varchar(64)    DEFAULT '' COMMENT '更新者',
+    `deleted`               bit(1)         NOT NULL DEFAULT b'0' COMMENT '是否删除（0否 1是）',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_bill_batch_request` (`user_id`, `ledger_id`, `request_key`),
+    KEY `idx_bill_batch_owner` (`user_id`, `ledger_id`, `status`)
+) ENGINE = InnoDB AUTO_INCREMENT = 1 DEFAULT CHARSET = utf8mb4 COMMENT = '批量账单草稿批次表';
+
+DROP TABLE IF EXISTS `bill_batch_row`;
+CREATE TABLE `bill_batch_row` (
+    `id`                    bigint         NOT NULL AUTO_INCREMENT COMMENT '草稿行编号',
+    `batch_id`              bigint         NOT NULL COMMENT '批次编号',
+    `user_id`               bigint         NOT NULL COMMENT '所属用户编号',
+    `ledger_id`             bigint         NOT NULL COMMENT '所属账本编号',
+    `row_no`                int            NOT NULL COMMENT '来源交易行号（1 起）',
+    `source_type`           varchar(32)    NOT NULL COMMENT '来源类型',
+    `source_ref_hash`       char(64)       NOT NULL COMMENT '完整交易标识 SHA-256',
+    `source_account_alias`  varchar(64)    NOT NULL COMMENT '来源账户别名',
+    `occurred_at`           datetime       DEFAULT NULL COMMENT '交易时间',
+    `direction`             tinyint        NOT NULL DEFAULT 0 COMMENT '方向（1支出 2收入 0未知）',
+    `amount`                decimal(15, 2) DEFAULT NULL COMMENT '来源金额（正数）',
+    `summary`               varchar(512)   NOT NULL DEFAULT '' COMMENT '脱敏摘要',
+    `source_remark`         varchar(255)   DEFAULT NULL COMMENT '原账单有意义备注（私有；缺失商品说明时为空）',
+    `status`                tinyint        NOT NULL DEFAULT 0 COMMENT '去向（0待处理 1可提交 2不导入）',
+    `reason_code`           varchar(32)    DEFAULT NULL COMMENT '原因码',
+    `reason_text`           varchar(255)   DEFAULT NULL COMMENT '原因说明',
+    `category_id`           bigint         DEFAULT NULL COMMENT '最终分类',
+    `wallet_id`             bigint         DEFAULT NULL COMMENT '最终钱包',
+    `manual_edited`         bit(1)         NOT NULL DEFAULT b'0' COMMENT 'owner 手工改过',
+    `bill_id`               bigint         DEFAULT NULL COMMENT '生成账单编号',
+    `committed_source_key`  char(64)       DEFAULT NULL COMMENT '已提交来源唯一键',
+    `create_time`           datetime       NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time`           datetime       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `creator`               varchar(64)    DEFAULT '' COMMENT '创建者',
+    `updater`               varchar(64)    DEFAULT '' COMMENT '更新者',
+    `deleted`               bit(1)         NOT NULL DEFAULT b'0' COMMENT '是否删除（0否 1是）',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_bill_batch_row_no` (`batch_id`, `row_no`),
+    UNIQUE KEY `uk_bill_batch_committed_source` (`committed_source_key`),
+    KEY `idx_bill_batch_row_status` (`batch_id`, `status`)
+) ENGINE = InnoDB AUTO_INCREMENT = 1 DEFAULT CHARSET = utf8mb4 COMMENT = '批量账单草稿行表';
+
+

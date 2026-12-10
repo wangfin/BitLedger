@@ -71,4 +71,151 @@
         ORDER BY totalAmount DESC
     </select>
 
+    <!-- 多账本区间汇总：口径与 selectSummary 完全一致，仅把单账本等值条件改为显式非空 IN -->
+    <select id="selectScopeSummary" resultType="com.bitledger.pojo.vo.StatsSummaryVO">
+        SELECT IFNULL(SUM(CASE WHEN b.type = 1 THEN b.amount ELSE 0 END), 0) AS totalExpense,
+               IFNULL(SUM(CASE WHEN b.type = 2 THEN b.amount ELSE 0 END), 0) AS totalIncome
+        FROM bill b
+        WHERE b.deleted = 0
+          AND b.bill_time &gt;= #{billTimeStart}
+          AND b.bill_time &lt; #{billTimeEnd}
+          AND b.exclude_from_stat = 0
+          AND b.ledger_id IN
+          <foreach collection="ledgerIds" item="ledgerId" open="(" separator="," close=")">#{ledgerId}</foreach>
+    </select>
+
+    <!-- 多账本区间趋势：口径与 selectTrend 完全一致 -->
+    <select id="selectScopeTrend" resultType="com.bitledger.pojo.vo.StatsTrendVO">
+        SELECT
+            <choose>
+                <when test="granularity == 'day'">DATE_FORMAT(b.bill_time, '%Y-%m-%d')</when>
+                <otherwise>DATE_FORMAT(b.bill_time, '%Y-%m')</otherwise>
+            </choose>
+            AS period,
+            SUM(CASE WHEN b.type = 1 THEN b.amount ELSE 0 END) AS expenseAmount,
+            SUM(CASE WHEN b.type = 2 THEN b.amount ELSE 0 END) AS incomeAmount
+        FROM bill b
+        WHERE b.deleted = 0
+          AND b.bill_time &gt;= #{billTimeStart}
+          AND b.bill_time &lt; #{billTimeEnd}
+          AND b.exclude_from_stat = 0
+          AND b.ledger_id IN
+          <foreach collection="ledgerIds" item="ledgerId" open="(" separator="," close=")">#{ledgerId}</foreach>
+        GROUP BY period
+        ORDER BY period
+    </select>
+
+    <!-- 多账本币种可用性：参与收支合计的账单主钱包无法确认为人民币时，金额合计不可用 -->
+    <select id="selectScopeNonCnyCount" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM bill b
+        LEFT JOIN wallet w ON w.id = b.wallet_id AND w.deleted = 0
+        WHERE b.deleted = 0
+          AND b.bill_time &gt;= #{billTimeStart}
+          AND b.bill_time &lt; #{billTimeEnd}
+          AND b.exclude_from_stat = 0
+          AND b.type IN (1, 2)
+          AND b.ledger_id IN
+          <foreach collection="ledgerIds" item="ledgerId" open="(" separator="," close=")">#{ledgerId}</foreach>
+          AND (w.id IS NULL OR COALESCE(UPPER(w.currency), '') &lt;&gt; 'CNY')
+    </select>
+
+    <!-- 多账本统计整页：owner + 范围双守卫；口径与单账本 summary 一致 -->
+    <select id="selectScopedSummary" resultType="com.bitledger.pojo.vo.StatsSummaryVO">
+        SELECT IFNULL(SUM(CASE WHEN b.type = 1 THEN b.amount ELSE 0 END), 0) AS totalExpense,
+               IFNULL(SUM(CASE WHEN b.type = 2 THEN b.amount ELSE 0 END), 0) AS totalIncome
+        FROM bill b
+        JOIN ledger l ON l.id = b.ledger_id AND l.deleted = 0 AND l.user_id = #{userId}
+        WHERE b.deleted = 0
+          AND b.bill_time &gt;= #{billTimeStart}
+          AND b.bill_time &lt; #{billTimeEnd}
+          AND b.exclude_from_stat = 0
+          AND b.ledger_id IN
+          <foreach collection="ledgerIds" item="ledgerId" open="(" separator="," close=")">#{ledgerId}</foreach>
+    </select>
+
+    <!-- 多账本统计整页：owner + 范围双守卫趋势 -->
+    <select id="selectScopedTrend" resultType="com.bitledger.pojo.vo.StatsTrendVO">
+        SELECT
+            <choose>
+                <when test="granularity == 'day'">DATE_FORMAT(b.bill_time, '%Y-%m-%d')</when>
+                <otherwise>DATE_FORMAT(b.bill_time, '%Y-%m')</otherwise>
+            </choose>
+            AS period,
+            SUM(CASE WHEN b.type = 1 THEN b.amount ELSE 0 END) AS expenseAmount,
+            SUM(CASE WHEN b.type = 2 THEN b.amount ELSE 0 END) AS incomeAmount
+        FROM bill b
+        JOIN ledger l ON l.id = b.ledger_id AND l.deleted = 0 AND l.user_id = #{userId}
+        WHERE b.deleted = 0
+          AND b.bill_time &gt;= #{billTimeStart}
+          AND b.bill_time &lt; #{billTimeEnd}
+          AND b.exclude_from_stat = 0
+          AND b.ledger_id IN
+          <foreach collection="ledgerIds" item="ledgerId" open="(" separator="," close=")">#{ledgerId}</foreach>
+        GROUP BY period
+        ORDER BY period
+    </select>
+
+    <!-- 多账本统计整页：owner + 范围双守卫币种门；钱包必须属于账单同一账本 -->
+    <select id="selectScopedNonCnyCount" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM bill b
+        JOIN ledger l ON l.id = b.ledger_id AND l.deleted = 0 AND l.user_id = #{userId}
+        LEFT JOIN wallet w ON w.id = b.wallet_id AND w.deleted = 0 AND w.ledger_id = b.ledger_id
+        WHERE b.deleted = 0
+          AND b.bill_time &gt;= #{billTimeStart}
+          AND b.bill_time &lt; #{billTimeEnd}
+          AND b.exclude_from_stat = 0
+          AND b.type IN (1, 2)
+          AND b.ledger_id IN
+          <foreach collection="ledgerIds" item="ledgerId" open="(" separator="," close=")">#{ledgerId}</foreach>
+          AND (w.id IS NULL OR COALESCE(UPPER(w.currency), '') &lt;&gt; 'CNY')
+    </select>
+
+    <!-- 多账本统计整页：分类按 ID 分组；预置分类(ledger_id=0)同 ID 合并，私有分类不带他人 metadata -->
+    <select id="selectScopedCategorySummary" resultType="com.bitledger.pojo.vo.StatsScopeCategoryVO">
+        SELECT b.category_id AS categoryId,
+               c.name AS categoryName,
+               c.icon AS categoryIcon,
+               SUM(b.amount) AS totalAmount,
+               COUNT(*) AS billCount
+        FROM bill b
+        JOIN ledger l ON l.id = b.ledger_id AND l.deleted = 0 AND l.user_id = #{userId}
+        LEFT JOIN category c ON c.id = b.category_id AND c.deleted = 0
+            AND (c.ledger_id = 0 OR c.ledger_id = b.ledger_id)
+        WHERE b.deleted = 0
+          AND b.bill_time &gt;= #{billTimeStart}
+          AND b.bill_time &lt; #{billTimeEnd}
+          AND b.type = #{type}
+          AND b.exclude_from_stat = 0
+          AND b.ledger_id IN
+          <foreach collection="ledgerIds" item="ledgerId" open="(" separator="," close=")">#{ledgerId}</foreach>
+        GROUP BY b.category_id, c.name, c.icon
+        ORDER BY totalAmount DESC
+    </select>
+
+    <!-- 多账本统计整页：标签按 ID 分组；tag metadata 必须属于账单同一账本 -->
+    <select id="selectScopedTagSummary" resultType="com.bitledger.pojo.vo.StatsScopeTagVO">
+        SELECT bt.tag_id AS tagId,
+               t.name AS tagName,
+               SUM(b.amount) AS totalAmount,
+               COUNT(*) AS billCount
+        FROM bill_tag bt
+        JOIN bill b ON b.id = bt.bill_id AND b.deleted = 0
+        JOIN ledger l ON l.id = b.ledger_id AND l.deleted = 0 AND l.user_id = #{userId}
+        LEFT JOIN tag t ON t.id = bt.tag_id AND t.deleted = 0 AND t.ledger_id = b.ledger_id
+        WHERE bt.deleted = 0
+          AND bt.ledger_id = b.ledger_id
+          AND b.bill_time &gt;= #{billTimeStart}
+          AND b.bill_time &lt; #{billTimeEnd}
+          AND b.type = #{type}
+          AND b.exclude_from_stat = 0
+          AND b.ledger_id IN
+          <foreach collection="ledgerIds" item="ledgerId" open="(" separator="," close=")">#{ledgerId}</foreach>
+          AND bt.ledger_id IN
+          <foreach collection="ledgerIds" item="ledgerId" open="(" separator="," close=")">#{ledgerId}</foreach>
+        GROUP BY bt.tag_id, t.name
+        ORDER BY totalAmount DESC
+    </select>
+
 </mapper>

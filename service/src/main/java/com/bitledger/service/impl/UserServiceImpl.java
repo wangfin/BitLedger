@@ -14,10 +14,12 @@ import com.bitledger.pojo.vo.LoginRespVO;
 import com.bitledger.pojo.vo.RecordOverviewVO;
 import com.bitledger.pojo.vo.UserVO;
 import com.bitledger.service.JwtUtils;
+import com.bitledger.service.LoginSessionService;
 import com.bitledger.service.LoginUserContext;
 import com.bitledger.service.UserService;
 import com.bitledger.utils.BeanUtils;
 import com.bitledger.utils.ServiceExceptionUtil;
+import com.bitledger.utils.GlobalErrorCodeConstants;
 import jakarta.annotation.Resource;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
@@ -66,6 +68,9 @@ public class UserServiceImpl implements UserService {
     private JwtUtils jwtUtils;
 
     @Resource
+    private LoginSessionService loginSessionService;
+
+    @Resource
     private StringRedisTemplate stringRedisTemplate;
 
     @Value("${bitledger.security.captcha-enabled:true}")
@@ -96,6 +101,31 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional(propagation = Propagation.SUPPORTS)
     public LoginRespVO login(UserLoginBO bo) {
+        return authenticate(bo, false, null);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public LoginRespVO login(UserLoginBO bo, boolean trustedBrowserSource) {
+        return authenticate(bo, trustedBrowserSource, null);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public LoginRespVO login(UserLoginBO bo, boolean trustedBrowserSource, String previousSessionCookie) {
+        return authenticate(bo, trustedBrowserSource, previousSessionCookie);
+    }
+
+    /**
+     * 登录认证核心：仅当来源可信且普通会话启用时创建服务端会话（否则旧无状态分支，不产生孤立 sid）
+     *
+     * @param bo                   登录入参
+     * @param trustedBrowserSource 是否可信浏览器来源
+     * @return 登录结果
+     */
+    private LoginRespVO authenticate(UserLoginBO bo, boolean trustedBrowserSource, String previousSessionCookie) {
+        String retiredLockProof = null;
+        String retiredLogoutProof = null;
         // 图形验证码校验（开关开启时；先于用户名密码校验，避免暴露用户是否存在）
         if (captchaEnabled) {
             validateCaptcha(bo.getCaptchaUuid(), bo.getCaptchaCode());
@@ -109,12 +139,88 @@ public class UserServiceImpl implements UserService {
         if (!STATUS_ENABLE.equals(user.getStatus())) {
             throw ServiceExceptionUtil.exception(ErrorCodeConstants.USER_DISABLED);
         }
-        // 签发 token
-        String token = jwtUtils.createToken(user.getId(), user.getUsername());
+        if (previousSessionCookie != null && !previousSessionCookie.isBlank()) {
+            retiredLockProof = loginSessionService.issueRevokeProof(previousSessionCookie, "lock");
+            retiredLogoutProof = loginSessionService.issueRevokeProof(previousSessionCookie, "logout");
+            loginSessionService.lockByCookie(previousSessionCookie);
+        }
+        // 仅可信浏览器来源创建普通登录会话：密码版本指纹绑定「本次通过校验的 BCrypt 哈希」，
+        // 不可信来源不创建 Redis 记录、不签发 sid（避免不可信客户端产生孤立会话）
+        LoginSessionService.IssuedSession issued = (trustedBrowserSource && Boolean.TRUE.equals(bo.getRecoverySupported()) && loginSessionService.isEnabled())
+                ? loginSessionService.create(user.getId(), user.getUsername(), user.getPassword())
+                : null;
+        // 签发 token：带会话 sid 时由认证拦截器做服务端会话校验；无会话时保持旧无状态行为
+        String token = issued == null
+                ? jwtUtils.createToken(user.getId(), user.getUsername())
+                : jwtUtils.createToken(user.getId(), user.getUsername(), issued.getSid());
         LoginRespVO respVO = new LoginRespVO();
         respVO.setToken(token);
         respVO.setUser(BeanUtils.toBean(user, UserVO.class));
+        if (issued != null) {
+            respVO.setRecoveryEnabled(true);
+            respVO.setSessionCookieSecret(issued.getCookieSecret());
+            respVO.setSessionExpiresAtEpochMillis(issued.getExpiresAtEpochMillis());
+            respVO.setLockRevokeProof(loginSessionService.issueRevokeProof(issued.getCookieSecret(), "lock"));
+            respVO.setLogoutRevokeProof(loginSessionService.issueRevokeProof(issued.getCookieSecret(), "logout"));
+        } else {
+            // A password login without recovery may leave the HttpOnly Cookie in the browser; preserve only
+            // a signed no-op target for that exact retired Cookie so lock/logout never select a new SID.
+            respVO.setLockRevokeProof(retiredLockProof);
+            respVO.setLogoutRevokeProof(retiredLogoutProof);
+        }
         return respVO;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public LoginRespVO restoreSession(String cookieSecret) {
+        LoginSessionService.SessionPrincipal principal = loginSessionService.restoreByCookie(cookieSecret);
+        if (principal == null) {
+            return null;
+        }
+        LoginRespVO respVO = new LoginRespVO();
+        respVO.setToken(jwtUtils.createToken(principal.getUserId(), principal.getUsername(), principal.getSid()));
+        respVO.setUser(principal.getUser());
+        respVO.setRecoveryEnabled(true);
+        respVO.setLockRevokeProof(loginSessionService.issueRevokeProof(cookieSecret, "lock"));
+        respVO.setLogoutRevokeProof(loginSessionService.issueRevokeProof(cookieSecret, "logout"));
+        return respVO;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRED)
+    public void lockSession(String cookieSecret) {
+        loginSessionService.lockByCookie(cookieSecret);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRED)
+    public void lockSession(String cookieSecret, String revokeProof) {
+        loginSessionService.revokeByProof(cookieSecret, revokeProof, "lock");
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRED)
+    public void revokeSession(String cookieSecret, String revokeProof, String purpose) {
+        loginSessionService.revokeByProof(cookieSecret, revokeProof, purpose);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public void validateSessionRevokeProof(String cookieSecret, String revokeProof, String purpose) {
+        loginSessionService.validateRevokeProof(cookieSecret, revokeProof, purpose);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public void validateSessionRevokeProof(String revokeProof, String purpose) {
+        loginSessionService.validateRevokeProof(revokeProof, purpose);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public boolean hasSessionRevokeTarget(String cookieSecret) {
+        return loginSessionService.hasRevokeTarget(cookieSecret);
     }
 
     @Override
@@ -176,6 +282,23 @@ public class UserServiceImpl implements UserService {
         Long userId = LoginUserContext.getUserId();
         // 原子更新主题
         int rows = userMapper.updateTheme(userId, theme);
+        if (rows == 0) {
+            throw ServiceExceptionUtil.exception(ErrorCodeConstants.USER_NOT_EXISTS);
+        }
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRED)
+    public void updateCurrentUserNickname(String nickname) {
+        String normalized = nickname == null ? null : nickname.trim();
+        if (normalized == null || normalized.isEmpty() || normalized.length() > 32) {
+            throw ServiceExceptionUtil.exception(ErrorCodeConstants.USER_NICKNAME_INVALID);
+        }
+        Long userId = LoginUserContext.getUserId();
+        if (userId == null) {
+            throw ServiceExceptionUtil.exception(GlobalErrorCodeConstants.UNAUTHORIZED);
+        }
+        int rows = userMapper.updateNickname(userId, normalized);
         if (rows == 0) {
             throw ServiceExceptionUtil.exception(ErrorCodeConstants.USER_NOT_EXISTS);
         }

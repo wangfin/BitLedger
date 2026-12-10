@@ -1,0 +1,14 @@
+﻿# 仅用于本地候选配置试验A，不默认启用。
+server:
+  tomcat:
+    threads:
+      min-spare: 2 # Tomcat 最小空闲线程数
+      max: 32 # Tomcat 最大工作线程数
+spring:
+  datasource:
+    dynamic:
+      datasource:
+        master:
+          hikari:
+            minimum-idle: 1 # master Hikari 最小空闲连接数
+            maximum-pool-size: 4 # master Hikari 最大连接池大小

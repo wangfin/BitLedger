@@ -1,6 +1,7 @@
 package com.bitledger.config;
 
 import com.bitledger.service.JwtUtils;
+import com.bitledger.service.LoginSessionService;
 import com.bitledger.service.LoginUserContext;
 import com.bitledger.service.LoginUserContext.LoginUser;
 import com.bitledger.service.UserService;
@@ -38,6 +39,9 @@ public class AuthInterceptor implements HandlerInterceptor {
     private UserService userService;
 
     @Resource
+    private LoginSessionService loginSessionService;
+
+    @Resource
     private ObjectMapper objectMapper;
 
     @Override
@@ -53,18 +57,42 @@ public class AuthInterceptor implements HandlerInterceptor {
         }
         // 解析校验 token
         LoginUser loginUser = token == null ? null : jwtUtils.parseToken(token);
-        if (loginUser == null || !userService.isUserEnabled(loginUser.getUserId())) {
-            // 未登录 / token 无效 / 用户被禁用或不存在：统一 401 JSON 响应，不写入上下文
-            LoginUserContext.clear();
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            response.setContentType("application/json;charset=UTF-8");
-            CommonResult<?> result = CommonResult.error(GlobalErrorCodeConstants.UNAUTHORIZED);
-            objectMapper.writeValue(response.getWriter(), result);
-            return false;
+        if (loginUser == null) {
+            return unauthorized(response);
         }
-        // 放行：写入当前登录用户上下文
+        String sid = loginUser.getSid();
+        if (sid != null) {
+            // 带 sid 的令牌：必须经服务端会话校验（账号启用 + 会话有效 + 密码版本指纹），并更新活动时间。
+            // sid claim 存在即走会话路径（即使空/异常也不降级为 legacy），避免非法 sid 绕过服务端撤销。
+            if (!loginSessionService.isEnabled()) {
+                // 功能关闭时带 sid 的令牌一律拒绝，绝不降级为旧无状态
+                return unauthorized(response);
+            }
+            LoginSessionService.SessionPrincipal principal = loginSessionService.validateAndTouch(sid);
+            if (principal == null || !loginUser.getUserId().equals(principal.getUserId())) {
+                return unauthorized(response);
+            }
+            LoginUserContext.set(new LoginUser(principal.getUserId(), principal.getUsername(), sid));
+            return true;
+        }
+        // 旧无状态令牌（无 sid）：保持既有行为（账号启用复核），但不可追溯撤销
+        if (!userService.isUserEnabled(loginUser.getUserId())) {
+            return unauthorized(response);
+        }
         LoginUserContext.set(loginUser);
         return true;
+    }
+
+    /**
+     * 统一 401 JSON 响应，不写入上下文
+     */
+    private boolean unauthorized(HttpServletResponse response) throws Exception {
+        LoginUserContext.clear();
+        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        response.setContentType("application/json;charset=UTF-8");
+        CommonResult<?> result = CommonResult.error(GlobalErrorCodeConstants.UNAUTHORIZED);
+        objectMapper.writeValue(response.getWriter(), result);
+        return false;
     }
 
     @Override

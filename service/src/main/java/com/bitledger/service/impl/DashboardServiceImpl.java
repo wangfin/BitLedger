@@ -15,6 +15,7 @@ import com.bitledger.pojo.vo.BudgetProgressVO;
 import com.bitledger.pojo.vo.DashboardCardVO;
 import com.bitledger.pojo.vo.StatsSummaryVO;
 import com.bitledger.pojo.vo.dashboard.CategoryPieCardVO;
+import com.bitledger.pojo.vo.dashboard.BudgetWarningCardVO;
 import com.bitledger.pojo.vo.dashboard.DashboardBundleVO;
 import com.bitledger.pojo.vo.dashboard.Last7DaysCardVO;
 import com.bitledger.pojo.vo.dashboard.MonthBudgetCardVO;
@@ -78,8 +79,11 @@ public class DashboardServiceImpl implements DashboardService {
      */
     private static final int CATEGORY_TOP_N = 5;
 
+    /** 首页预算预警最多展示项数 */
+    private static final int BUDGET_WARNING_TOP_N = 3;
+
     /**
-     * 15 张卡片定义（6 真实 + 9 占位）
+     * 15 张卡片定义（7 真实 + 8 占位）
      */
     private static final List<CardDef> CARD_DEFS = buildCardDefs();
 
@@ -110,15 +114,23 @@ public class DashboardServiceImpl implements DashboardService {
         // 校验账本归属
         ledgerService.validateLedgerOwner(ledgerId);
         Long userId = LoginUserContext.getUserId();
-        // 卡片启用状态（无记录时按默认：6 真实启用 + 9 占位禁用）
+        // 卡片启用状态（无记录时按默认：7 真实启用 + 8 占位禁用）
         Map<String, CardDef> defsByCode = CARD_DEFS.stream()
                 .collect(Collectors.toMap(CardDef::getCode, d -> d));
         List<DashboardCard> configs = loadConfigs(userId);
         Set<String> enabledCodes = resolveEnabled(configs, defsByCode);
+        String month = YearMonth.now().toString();
+        BudgetMonthVO budgetMonth = null;
+        if (enabledCodes.contains("month_budget") || enabledCodes.contains("budget_warning")) {
+            budgetMonth = budgetService.getMonthProgress(ledgerId, month);
+        }
         // 组装聚合 VO，仅真实且启用的卡填充数据
         DashboardBundleVO vo = new DashboardBundleVO();
         if (enabledCodes.contains("month_budget")) {
-            vo.setMonthBudget(buildMonthBudget(ledgerId));
+            vo.setMonthBudget(buildMonthBudget(budgetMonth));
+        }
+        if (enabledCodes.contains("budget_warning")) {
+            vo.setBudgetWarning(buildBudgetWarning(budgetMonth, month));
         }
         if (enabledCodes.contains("month_expense")) {
             vo.setMonthExpense(buildMonthSimple(ledgerId, TYPE_EXPENSE));
@@ -304,9 +316,7 @@ public class DashboardServiceImpl implements DashboardService {
     /**
      * 本月预算卡：复用 BudgetService 的月度预算进度
      */
-    private MonthBudgetCardVO buildMonthBudget(Long ledgerId) {
-        String month = YearMonth.now().toString();
-        BudgetMonthVO budgetMonth = budgetService.getMonthProgress(ledgerId, month);
+    private MonthBudgetCardVO buildMonthBudget(BudgetMonthVO budgetMonth) {
         MonthBudgetCardVO vo = new MonthBudgetCardVO();
         // 预算总额：整账本预算优先，否则汇总各分类预算
         BigDecimal budget;
@@ -350,6 +360,39 @@ public class DashboardServiceImpl implements DashboardService {
         }
         vo.setCategories(categories);
         return vo;
+    }
+
+    /** 预算预警仅筛选 BudgetService 已计算的进度，不重新统计账单。 */
+    private BudgetWarningCardVO buildBudgetWarning(BudgetMonthVO budgetMonth, String month) {
+        if (budgetMonth == null || budgetMonth.getCategoryList() == null || budgetMonth.getHasBudget() == null) {
+            return null;
+        }
+        BudgetWarningCardVO vo = new BudgetWarningCardVO();
+        vo.setMonth(month);
+        vo.setHasBudget(budgetMonth.getHasBudget());
+        List<BudgetProgressVO> warnings = new ArrayList<>();
+        if (Boolean.TRUE.equals(budgetMonth.getHasBudget())) {
+            if (budgetMonth.getTotalVO() != null && isBudgetWarning(budgetMonth.getTotalVO())) {
+                warnings.add(budgetMonth.getTotalVO());
+            }
+            for (BudgetProgressVO progress : budgetMonth.getCategoryList()) {
+                if (progress != null && isBudgetWarning(progress)) warnings.add(progress);
+            }
+        }
+        warnings.sort(Comparator
+                .comparingInt((BudgetProgressVO p) -> Boolean.TRUE.equals(p.getOverBudget()) ? 0
+                        : p.getRatio() != null && p.getRatio().compareTo(BigDecimal.ONE) >= 0 ? 1 : 2)
+                .thenComparing(BudgetProgressVO::getRatio, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(BudgetProgressVO::getBudgetId, Comparator.nullsLast(Comparator.naturalOrder())));
+        vo.setWarningCount(warnings.size());
+        vo.setRemainingCount(Math.max(0, warnings.size() - BUDGET_WARNING_TOP_N));
+        vo.setItems(new ArrayList<>(warnings.subList(0, Math.min(warnings.size(), BUDGET_WARNING_TOP_N))));
+        return vo;
+    }
+
+    private boolean isBudgetWarning(BudgetProgressVO progress) {
+        return Boolean.TRUE.equals(progress.getOverBudget())
+                || progress.getRatio() != null && progress.getRatio().compareTo(new BigDecimal("0.8")) >= 0;
     }
 
     /**
@@ -560,7 +603,7 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     /**
-     * 15 张卡片定义：6 真实（本月预算/本月支出/本月收入/今日/近7日/分类占比）+ 9 占位（即将上线）
+     * 15 张卡片定义：7 真实 + 8 占位（即将上线）
      */
     private static List<CardDef> buildCardDefs() {
         List<CardDef> defs = new ArrayList<>();
@@ -577,7 +620,7 @@ public class DashboardServiceImpl implements DashboardService {
         defs.add(new CardDef("weekly_report", "周报", "chart", false));
         defs.add(new CardDef("monthly_report", "月报", "chart", false));
         defs.add(new CardDef("yearly_report", "年报", "chart", false));
-        defs.add(new CardDef("budget_warning", "预算预警", "metrics", false));
+        defs.add(new CardDef("budget_warning", "预算预警", "metrics", true));
         defs.add(new CardDef("quick_add", "快捷记账面板", "quick", false));
         defs.add(new CardDef("leaderboard", "排行", "chart", false));
         return defs;

@@ -1,10 +1,14 @@
 package com.bitledger.controller;
 
+import com.bitledger.pojo.bo.StatsCalendarScopeBO;
 import com.bitledger.pojo.bo.StatsQueryBO;
+import com.bitledger.pojo.bo.StatsScopeBO;
+import com.bitledger.pojo.vo.CalendarMonthScopeVO;
 import com.bitledger.pojo.vo.CalendarMonthVO;
 import com.bitledger.pojo.vo.DailyAverageVO;
 import com.bitledger.pojo.vo.HomeSummaryVO;
 import com.bitledger.pojo.vo.StatsCategorySummaryVO;
+import com.bitledger.pojo.vo.StatsScopeVO;
 import com.bitledger.pojo.vo.StatsSummaryVO;
 import com.bitledger.pojo.vo.StatsTagSummaryVO;
 import com.bitledger.pojo.vo.StatsTrendVO;
@@ -15,6 +19,8 @@ import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -62,6 +68,24 @@ public class StatsController {
     public CalendarMonthVO getCalendarMonth(@RequestParam("ledgerId") Long ledgerId,
                                             @RequestParam("month") String month) {
         return statsService.getCalendarMonth(ledgerId, month);
+    }
+
+    /**
+     * 多账本日历月视图（POST 纯只读：范围 + 字符串 ID 列表可精确绑定）
+     */
+    @PostMapping("/calendar-month/scope")
+    @Operation(summary = "获得多账本日历月视图（只读范围）")
+    public CalendarMonthScopeVO getCalendarMonthScope(@Valid @RequestBody StatsCalendarScopeBO scopeBO) {
+        return statsService.getCalendarMonthScope(scopeBO);
+    }
+
+    /**
+     * 多账本统计整页快照（POST 纯只读：范围 + 周期 + 粒度一次返回）
+     */
+    @PostMapping("/scope")
+    @Operation(summary = "获得多账本统计整页快照（汇总/趋势/日均/分类/标签）")
+    public StatsScopeVO getStatsScope(@Valid @RequestBody StatsScopeBO scopeBO) {
+        return statsService.getStatsScope(scopeBO);
     }
 
     @GetMapping("/home-summary")

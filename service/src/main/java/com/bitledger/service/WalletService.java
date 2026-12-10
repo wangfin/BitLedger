@@ -3,6 +3,8 @@ package com.bitledger.service;
 import com.bitledger.pojo.Wallet;
 import com.bitledger.pojo.bo.WalletBO;
 import com.bitledger.pojo.bo.WalletPageBO;
+import com.bitledger.pojo.bo.WalletScopeBO;
+import com.bitledger.pojo.vo.WalletAssetScopeVO;
 import com.bitledger.pojo.vo.WalletAssetSummaryVO;
 import com.bitledger.utils.PageResult;
 
@@ -66,5 +68,16 @@ public interface WalletService {
      * @return 资产汇总结果
      */
     WalletAssetSummaryVO getAssetSummary(Long ledgerId);
+
+    /**
+     * 获得多账本资产分组当前快照（按账本分组，不返回跨账本净资产总数）。
+     * <p>一次读取范围内全部钱包；同名钱包按 ID 独立保留。单账本内币种一致且可确认时给出
+     * 该本资产/负债/小计；币种不一致或无法确认时该本 amountsAvailable=false，合计/小计为 null，
+     * 钱包明细与实际币种仍保留。零账本返回空 ledgers，不 fallback。
+     *
+     * @param scopeBO 账本范围
+     * @return 多账本资产分组快照
+     */
+    WalletAssetScopeVO getAssetScope(WalletScopeBO scopeBO);
 
 }

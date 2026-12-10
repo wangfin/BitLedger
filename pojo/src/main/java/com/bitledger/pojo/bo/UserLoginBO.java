@@ -31,4 +31,7 @@ public class UserLoginBO {
      */
     private String captchaCode;
 
+    /** 浏览器是否支持跨标签认证锁；缺省关闭普通会话恢复。 */
+    private Boolean recoverySupported;
+
 }

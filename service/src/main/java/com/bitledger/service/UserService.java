@@ -22,11 +22,54 @@ public interface UserService {
 
     /**
      * 登录（成功签发 token）
+     * <p>兼容旧调用：不创建普通登录会话、不下发恢复 Cookie（等价 trustedBrowserSource=false）。
      *
      * @param bo 登录入参（用户名、密码）
-     * @return 登录结果（token + 用户信息）
+     * @return 登录结果（token + 用户信息；启用普通会话时内部携带恢复 Cookie 材料，不序列化给前端）
      */
     LoginRespVO login(UserLoginBO bo);
+
+    /**
+     * 登录（成功签发 token；按来源可信度决定是否创建普通登录会话）
+     * <p>仅当 {@code trustedBrowserSource=true} 且普通会话功能启用时创建服务端会话并签发带 sid 的 JWT；
+     * 否则走旧无状态分支（不创建 Redis 记录、不产生孤立 sid）。
+     *
+     * @param bo                    登录入参（用户名、密码）
+     * @param trustedBrowserSource  是否为可信浏览器来源（精确 Origin / Fetch Metadata 校验通过）
+     * @return 登录结果（token + 用户信息；启用普通会话时内部携带恢复 Cookie 材料，不序列化给前端）
+     */
+    LoginRespVO login(UserLoginBO bo, boolean trustedBrowserSource);
+
+    /** 密码认证后定向退役本请求携带的旧普通会话 Cookie。 */
+    LoginRespVO login(UserLoginBO bo, boolean trustedBrowserSource, String previousSessionCookie);
+
+    /**
+     * 使用恢复 Cookie 恢复普通登录会话（换新内存 JWT + 用户信息）
+     * <p>会话无效/过期/锁定/改密/禁用时返回 null（调用方按 401 语义处理）；
+     * 会话存储不可用时抛受控错误（可重试，不算 401）。
+     *
+     * @param cookieSecret 恢复 Cookie 明文 secret（可为 null）
+     * @return 登录结果；无效返回 null
+     */
+    LoginRespVO restoreSession(String cookieSecret);
+
+    /**
+     * 锁定当前浏览器普通登录会话（不撤销可信设备会话；幂等）
+     *
+     * @param cookieSecret 恢复 Cookie 明文 secret（可为 null）
+     */
+    void lockSession(String cookieSecret);
+
+    /** 使用 proof 撤销 proof 绑定的原普通会话。 */
+    void lockSession(String cookieSecret, String revokeProof);
+
+    /** 使用指定用途 proof 撤销原普通会话。 */
+    void revokeSession(String cookieSecret, String revokeProof, String purpose);
+
+    /** 只验证普通会话撤销 proof。 */
+    void validateSessionRevokeProof(String cookieSecret, String revokeProof, String purpose);
+    void validateSessionRevokeProof(String revokeProof, String purpose);
+    boolean hasSessionRevokeTarget(String cookieSecret);
 
     /**
      * 按用户编号获得用户信息
@@ -58,6 +101,13 @@ public interface UserService {
      * @param theme 主题值
      */
     void updateCurrentUserTheme(String theme);
+
+    /**
+     * 更新当前登录用户昵称；首尾空白会去除，昵称长度须为 1 至 32 个字符。
+     *
+     * @param nickname 新昵称
+     */
+    void updateCurrentUserNickname(String nickname);
 
     /**
      * 修改当前登录用户的密码（校验旧密码 → 校验确认/新旧 → BCrypt CAS 更新 → 撤销该用户全部可信设备会话）
