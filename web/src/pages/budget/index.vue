@@ -1,19 +1,17 @@
 <template>
   <view class="budget-page">
-    <!-- 顶部：当前账本 → 点击切换 -->
-    <view class="ledger-bar" @tap="goSwitchLedger">
-      <text class="ledger-name">{{ currentLedger ? currentLedger.name : '请选择账本' }}</text>
-      <text class="ledger-arrow">›</text>
-    </view>
-
-    <!-- 月份导航 -->
-    <view class="period-nav">
-      <view class="period-btn" @tap="shiftMonth(-1)">‹</view>
-      <view class="period-label" @tap="resetToCurrent">
+    <!-- 顶部：当前账本 → PC 显式单选；窄屏/安装态仍进管理页 -->
+    <view class="budget-toolbar">
+      <desktop-ledger-picker mode="single" label="当前账本" @change="loadData" />
+      <!-- 月份导航 -->
+      <view class="period-nav">
+      <view class="period-btn bl-press-fade" @tap="shiftMonth(-1)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">‹</view>
+      <view class="period-label bl-press-fade" @tap="resetToCurrent" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
         <text class="period-text">{{ viewMonth }}</text>
         <text v-if="!isCurrentMonth" class="period-back">回到当前月</text>
       </view>
-      <view class="period-btn" @tap="shiftMonth(1)">›</view>
+      <view class="period-btn bl-press-fade" @tap="shiftMonth(1)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">›</view>
+      </view>
     </view>
 
     <!-- 加载中 -->
@@ -21,14 +19,21 @@
       <text>加载中...</text>
     </view>
 
-    <block v-else>
+    <view v-else-if="loadError" class="loading">
+      <text>加载失败，请重试</text>
+      <text class="retry bl-press-fade" @tap="loadData" v-bl-press-text>重试</text>
+    </view>
+
+    <view v-else-if="!currentLedgerId" class="loading">请选择账本</view>
+
+    <view v-else class="budget-cards">
       <!-- 整账本预算进度卡 -->
       <view class="card total-card">
         <!-- a) 有整账本预算 -->
         <block v-if="totalVO">
           <view class="total-top">
             <text class="total-label">整账本总预算</text>
-            <text class="total-edit" @tap="onEdit(totalVO)">管理预算 ›</text>
+            <text class="total-edit bl-press-fade" @tap="onEdit(totalVO)" v-bl-press-text>管理预算 ›</text>
           </view>
           <view class="progress-wrap">
             <view class="progress-track">
@@ -38,7 +43,7 @@
                 :style="{ width: barPercent(totalVO.ratio) }"
               ></view>
             </view>
-            <text class="progress-ratio">{{ ratioText(totalVO.ratio) }}</text>
+              <view class="progress-status"><text class="progress-ratio">{{ ratioText(totalVO.ratio) }}</text><text class="status-text">{{ ratioHint(totalVO) }}</text></view>
           </view>
           <view class="total-amounts">
             <text>预算 <text class="amount">{{ formatYuan(totalVO.budgetAmount) }}</text></text>
@@ -54,7 +59,7 @@
         <block v-else-if="hasBudget">
           <view class="total-top">
             <text class="total-label">本月总支出</text>
-            <text class="total-edit" @tap="openCreate('total')">设置总预算 ›</text>
+            <text class="total-edit bl-press-fade" @tap="openCreate('total')" v-bl-press-text>设置总预算 ›</text>
           </view>
           <view class="total-amounts">
             <text>当月总支出 <text class="amount expense">{{ formatYuan(totalSpentAmount) }}</text></text>
@@ -68,7 +73,7 @@
             <text class="total-label">本月还没有预算</text>
           </view>
           <view class="empty-setting">
-            <view class="set-total-btn" @tap="openCreate('total')">
+            <view class="set-total-btn bl-press-scale" role="button" tabindex="0" aria-label="设置本月预算" @tap="openCreate('total')" @keydown.enter.prevent="openCreate('total')" @keydown.space.prevent="openCreate('total')" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
               <text>设置本月预算</text>
             </view>
           </view>
@@ -79,10 +84,10 @@
       <view class="card">
         <view class="card-header">
           <text class="card-title">分类预算</text>
-          <text class="card-add" @tap="openCreate('category')">+ 新增预算</text>
+          <text class="card-add bl-press-fade" @tap="openCreate('category')" v-bl-press-text>+ 新增预算</text>
         </view>
         <!-- 整账本预算单独一行入口 -->
-        <view class="cat-item total-row" @tap="onEdit(totalVO)">
+        <view class="cat-item total-row bl-press-fade" @tap="onEdit(totalVO)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
           <view class="cat-info">
             <text class="cat-name">整账本总预算</text>
             <text v-if="totalVO" class="cat-desc">
@@ -96,8 +101,8 @@
         <view
           v-for="item in categoryList"
           :key="item.budgetId"
-          class="cat-item"
-          @tap="onEdit(item)"
+          class="cat-item bl-press-fade"
+          @tap="onEdit(item)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
         >
           <view class="cat-info">
             <view class="cat-name-row">
@@ -112,7 +117,7 @@
                   :style="{ width: barPercent(item.ratio) }"
                 ></view>
               </view>
-              <text class="progress-ratio small">{{ ratioText(item.ratio) }}</text>
+              <view class="progress-status small"><text class="progress-ratio small">{{ ratioText(item.ratio) }}</text><text class="status-text">{{ ratioHint(item) }}</text></view>
             </view>
             <view class="cat-amounts">
               <text>预算 {{ formatYuan(item.budgetAmount) }}</text>
@@ -125,7 +130,7 @@
           </view>
         </view>
       </view>
-    </block>
+    </view>
 
     <!-- 新建/编辑预算浮层 -->
     <view v-if="showEditor" class="mask" @tap="closeEditor">
@@ -134,16 +139,31 @@
         <view class="editor-type-label">
           {{ editor.categoryId === 0 ? '整账本总预算' : editor.categoryName }}
         </view>
+        <!-- 新建态：沿用上月同项预算金额（仅预填，保存仍需用户点击） -->
+        <view v-if="!editor.isEdit" class="carry-row">
+          <view
+            class="carry-btn bl-press-fade"
+            :class="{ disabled: carryLoading || saving }"
+            role="button"
+            :aria-disabled="carryLoading || saving"
+            :aria-label="carryLoading ? '正在加载上月预算金额' : (saving ? '保存中不可沿用' : '沿用上月预算金额')"
+            @tap="onCarryLastMonth" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
+          >
+            <text>{{ carryLoading ? '加载中…' : '沿用 ' + prevMonthText + ' 金额' }}</text>
+          </view>
+        </view>
         <input
           class="editor-input"
           type="digit"
           v-model="editor.amount"
           placeholder="请输入预算金额"
           placeholder-class="editor-placeholder"
+          @input="onAmountInput"
         />
         <view class="editor-btns">
-          <view class="editor-btn cancel" @tap="closeEditor">取消</view>
-          <view class="editor-btn confirm" @tap="onSaveBudget">保存</view>
+          <view class="editor-btn cancel bl-press-fade" :class="{ disabled: saving }" @tap="closeEditor" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">取消</view>
+          <view v-if="editor.isEdit" class="editor-btn cancel bl-press-fade" :class="{ disabled: saving }" @tap="onDeleteBudget" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">{{ saving ? '处理中...' : '删除' }}</view>
+          <view class="editor-btn confirm bl-press-scale" role="button" tabindex="0" :aria-disabled="saving" aria-label="保存预算" :class="{ disabled: saving }" @tap="onSaveBudget" @keydown.enter.prevent="onSaveBudget" @keydown.space.prevent="onSaveBudget" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">{{ saving ? '保存中...' : '保存' }}</view>
         </view>
       </view>
     </view>
@@ -152,21 +172,21 @@
     <view v-if="showCreateType" class="mask" @tap="closeCreateType">
       <view class="editor" @tap.stop>
         <view class="editor-title">新增预算</view>
-        <view class="type-option" @tap="onCreateType('total')">
+        <view class="type-option bl-press-fade" @tap="onCreateType('total')" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
           <text>整账本总预算</text>
           <text class="option-arrow">›</text>
         </view>
         <view
           v-for="cat in payableTopCategories"
           :key="cat.id"
-          class="type-option"
-          @tap="onCreateType('category', cat)"
+          class="type-option bl-press-fade"
+          @tap="onCreateType('category', cat)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
         >
           <text>{{ cat.name }}</text>
           <text class="option-arrow">›</text>
         </view>
         <view class="editor-btns">
-          <view class="editor-btn cancel" @tap="closeCreateType">取消</view>
+          <view class="editor-btn cancel bl-press-fade" @tap="closeCreateType" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">取消</view>
         </view>
       </view>
     </view>
@@ -177,20 +197,27 @@
 import { useLedgerStore } from '@/store/ledger'
 import { handleError } from '@/utils/error'
 import { formatYuan } from '@/utils/format'
-import { getBudgetMonth, createBudget, updateBudget } from '@/api/budget'
+import { getBudgetMonth, createBudget, updateBudget, deleteBudget } from '@/api/budget'
 import { getCategoryPage } from '@/api/category'
+import DesktopLedgerPicker from '@/components/DesktopLedgerPicker.vue'
 
 export default {
   name: 'BudgetIndex',
+  components: { DesktopLedgerPicker },
   data() {
     return {
       viewMonth: '', // 当前查看月份 yyyy-MM
       loading: false,
+      loadError: false,
       data: null, // BudgetMonthVO
       saving: false,
+      requestSeq: 0,
       // 新建/编辑浮层
       showEditor: false,
       editor: { isEdit: false, budgetId: null, categoryId: 0, categoryName: '', amount: '' },
+      // 沿用上月金额：请求中反馈与迟到响应隔离
+      carryLoading: false,
+      carrySeq: 0,
       // 新增类型选择浮层
       showCreateType: false,
       payableTopCategories: [],
@@ -205,6 +232,15 @@ export default {
     },
     isCurrentMonth() {
       return this.viewMonth === this.currentMonthText()
+    },
+    // 当前查看月份的上一自然月 yyyy-MM（跨年自动回退到上年 12 月）
+    prevMonthText() {
+      const parts = String(this.viewMonth || '').split('-')
+      const year = Number(parts[0])
+      const month = Number(parts[1])
+      if (!year || !month) return ''
+      const d = new Date(year, month - 2, 1)
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
     },
     totalVO() {
       return this.data ? this.data.totalVO : null
@@ -233,29 +269,48 @@ export default {
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
     },
     async loadData() {
+      const seq = ++this.requestSeq
+      this.data = null
+      this.loadError = false
       this.loading = true
+      const month = this.viewMonth
       try {
         if (!this.currentLedgerId) {
           await this.ledgerStore.loadLedgerList()
         }
+        if (seq !== this.requestSeq || month !== this.viewMonth) return
         if (!this.currentLedgerId) {
+          this.data = null
           return
         }
-        await this.loadMonth()
+        await this.loadMonth(seq, this.currentLedgerId, month)
       } catch (err) {
-        handleError(err)
+        if (seq === this.requestSeq) {
+          this.loadError = true
+          handleError(err)
+        }
       } finally {
-        this.loading = false
+        if (seq === this.requestSeq) this.loading = false
       }
     },
-    async loadMonth() {
+    async loadMonth(seq = ++this.requestSeq, ledgerId = this.currentLedgerId, month = this.viewMonth) {
+      if (!ledgerId) {
+        if (seq === this.requestSeq) { this.data = null; this.loadError = false; this.loading = false }
+        return
+      }
+      this.loading = true
+      this.loadError = false
+      this.data = null
       try {
-        this.data = (await getBudgetMonth({
-          ledgerId: this.currentLedgerId,
-          month: this.viewMonth,
-        })) || null
+        const result = await getBudgetMonth({ ledgerId, month })
+        if (seq === this.requestSeq && ledgerId === this.currentLedgerId && month === this.viewMonth) this.data = result || null
       } catch (err) {
-        handleError(err)
+        if (seq === this.requestSeq && ledgerId === this.currentLedgerId && month === this.viewMonth) {
+          this.loadError = true
+          handleError(err)
+        }
+      } finally {
+        if (seq === this.requestSeq && ledgerId === this.currentLedgerId && month === this.viewMonth) this.loading = false
       }
     },
     // 月份左右切换
@@ -288,9 +343,16 @@ export default {
       if (!num || Number.isNaN(num)) return '0%'
       return Math.round(num * 100) + '%'
     },
+    ratioHint(vo) {
+      if (vo.overBudget) return '已超支'
+      const num = Number(vo.ratio)
+      if (num >= 1) return '已用完'
+      if (num >= 0.8) return '接近上限'
+      return '正常'
+    },
     overAmount(vo) {
-      const over = Number(vo.spentAmount) - Number(vo.budgetAmount)
-      return over > 0 ? over : 0
+      const remain = Number(vo.remainAmount)
+      return remain < 0 ? Math.abs(remain) : 0
     },
     // 跳转账本切换
     goSwitchLedger() {
@@ -299,6 +361,7 @@ export default {
     // 打开新增类型选择
     async openCreate(kind) {
       if (kind === 'total') {
+        this.resetCarryState()
         this.editor = { isEdit: false, budgetId: null, categoryId: 0, categoryName: '整账本总预算', amount: '' }
         this.showEditor = true
         return
@@ -320,6 +383,7 @@ export default {
     },
     onCreateType(kind, cat) {
       this.showCreateType = false
+      this.resetCarryState()
       if (kind === 'total') {
         this.editor = { isEdit: false, budgetId: null, categoryId: 0, categoryName: '整账本总预算', amount: '' }
       } else {
@@ -339,6 +403,7 @@ export default {
     // 打开编辑已有预算
     onEdit(vo) {
       if (!vo || !vo.budgetId) return
+      this.resetCarryState()
       this.editor = {
         isEdit: true,
         budgetId: vo.budgetId,
@@ -350,6 +415,66 @@ export default {
     },
     closeEditor() {
       this.showEditor = false
+      this.resetCarryState()
+    },
+    // 沿用上月金额：重置进行中状态并使旧请求失效
+    resetCarryState() {
+      this.carrySeq += 1
+      this.carryLoading = false
+    },
+    // 用户真实输入金额：使在途沿用请求立即失效（改回原值也不恢复其有效性）
+    onAmountInput() {
+      if (this.carryLoading) this.resetCarryState()
+    },
+    // 迟到响应仍属当前编辑上下文：同一编辑器、同账本/月份/分类、未保存中、且金额未被用户改动
+    isCarryContextCurrent(ctx) {
+      return ctx.seq === this.carrySeq
+        && this.showEditor
+        && !this.saving
+        && this.editor === ctx.editor
+        && !this.editor.isEdit
+        && this.currentLedgerId === ctx.ledgerId
+        && this.viewMonth === ctx.viewMonth
+        && String(this.editor.categoryId || 0) === ctx.categoryId
+        && this.editor.amount === ctx.amountSnapshot
+    },
+    // 沿用上月同分类预算金额：仅预填输入框，不创建/不覆盖预算
+    async onCarryLastMonth() {
+      if (this.carryLoading || this.saving) return
+      const editor = this.editor
+      if (!editor || editor.isEdit) return
+      const ledgerId = this.currentLedgerId
+      const viewMonth = this.viewMonth
+      const sourceMonth = this.prevMonthText
+      const categoryId = String(editor.categoryId || 0)
+      if (!ledgerId || !sourceMonth) return
+      const seq = ++this.carrySeq
+      const ctx = {
+        seq,
+        editor,
+        ledgerId,
+        viewMonth,
+        categoryId,
+        amountSnapshot: editor.amount,
+      }
+      this.carryLoading = true
+      try {
+        const res = await getBudgetMonth({ ledgerId, month: sourceMonth })
+        if (!this.isCarryContextCurrent(ctx)) return
+        const source = categoryId === '0'
+          ? (res && res.totalVO)
+          : ((res && res.categoryList) || []).find((it) => it && String(it.categoryId) === categoryId)
+        const amount = source ? source.budgetAmount : null
+        if (amount === null || amount === undefined || amount === '') {
+          uni.showToast({ title: `${sourceMonth} 无同项预算`, icon: 'none' })
+          return
+        }
+        this.editor.amount = String(amount)
+      } catch (err) {
+        if (this.isCarryContextCurrent(ctx)) handleError(err)
+      } finally {
+        if (seq === this.carrySeq) this.carryLoading = false
+      }
     },
     async onSaveBudget() {
       if (this.saving) return
@@ -358,7 +483,11 @@ export default {
         uni.showToast({ title: '请输入正确金额', icon: 'none' })
         return
       }
+      // 保存开始：使在途沿用请求失效，避免保存期间回填另一金额
+      this.resetCarryState()
       this.saving = true
+      const editor = this.editor
+      const context = { ledgerId: this.currentLedgerId, month: this.viewMonth, budgetId: this.editor.budgetId }
       const payload = {
         ledgerId: this.currentLedgerId,
         month: this.viewMonth,
@@ -367,15 +496,39 @@ export default {
       }
       try {
         if (this.editor.isEdit && this.editor.budgetId) {
-          await updateBudget({ id: this.editor.budgetId, ...payload })
+          await updateBudget({ id: context.budgetId, ...payload })
         } else {
           await createBudget(payload)
         }
         uni.showToast({ title: '保存成功', icon: 'success' })
-        this.closeEditor()
-        await this.loadMonth()
+        if (this.editor === editor && context.ledgerId === this.currentLedgerId && context.month === this.viewMonth && context.budgetId === this.editor.budgetId) {
+          this.closeEditor()
+          await this.loadMonth()
+        }
       } catch (err) {
-        handleError(err)
+        if (context.ledgerId === this.currentLedgerId && context.month === this.viewMonth) handleError(err)
+      } finally {
+        this.saving = false
+      }
+    },
+    async onDeleteBudget() {
+      if (this.saving || !this.editor.isEdit || !this.editor.budgetId) return
+      const editor = this.editor
+      const context = { ledgerId: this.currentLedgerId, month: this.viewMonth, budgetId: this.editor.budgetId }
+      this.saving = true
+      const result = await new Promise((resolve) => uni.showModal({ title: '删除预算', content: '确定删除此预算吗？', success: resolve, fail: () => resolve({ confirm: false }) }))
+      if (!result.confirm || this.editor !== editor || context.ledgerId !== this.currentLedgerId || context.month !== this.viewMonth || context.budgetId !== this.editor.budgetId) {
+        this.saving = false
+        return
+      }
+      try {
+        await deleteBudget(context.budgetId)
+        if (this.editor === editor && context.ledgerId === this.currentLedgerId && context.month === this.viewMonth && context.budgetId === this.editor.budgetId) {
+          this.closeEditor()
+          await this.loadMonth()
+        }
+      } catch (err) {
+        if (context.ledgerId === this.currentLedgerId && context.month === this.viewMonth) handleError(err)
       } finally {
         this.saving = false
       }
@@ -541,6 +694,23 @@ export default {
   width: 70rpx;
 }
 
+.progress-status {
+  width: 80rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.progress-status.small {
+  width: 70rpx;
+}
+
+.status-text {
+  font-size: 20rpx;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
 .total-amounts {
   display: flex;
   flex-wrap: wrap;
@@ -697,6 +867,25 @@ export default {
   text-align: center;
 }
 
+.carry-row {
+  display: flex;
+  justify-content: center;
+  margin-top: 16rpx;
+}
+
+.carry-btn {
+  padding: 10rpx 24rpx;
+  border: 1rpx solid var(--border);
+  border-radius: 999rpx;
+  background: var(--surface);
+  font-size: 24rpx;
+  color: var(--color-primary-500);
+}
+
+.carry-btn.disabled {
+  color: var(--text-tertiary);
+}
+
 .editor-input {
   margin-top: 20rpx;
   height: 88rpx;
@@ -738,6 +927,11 @@ export default {
   color: var(--text-inverse);
 }
 
+.editor-btn.disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
 .type-option {
   display: flex;
   align-items: center;
@@ -763,5 +957,78 @@ export default {
   text-align: center;
   color: var(--text-tertiary);
   font-size: 28rpx;
+}
+
+/* #ifdef H5 */
+/* 宽屏普通浏览器：总预算与分类预算并排，页头控件限宽；不改预算读写与浮层。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html:not(.bl-ios-standalone) .budget-toolbar,
+  html:not(.bl-ios-standalone) .budget-cards {
+    max-width: 1180px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+  html:not(.bl-ios-standalone) .budget-toolbar {
+    display: grid;
+    grid-template-columns: minmax(220px, 1fr) auto minmax(220px, 1fr);
+    align-items: center;
+    padding: 12px 24px 0;
+  }
+  html:not(.bl-ios-standalone) .budget-toolbar > .dlp-root {
+    margin: 0;
+  }
+  html:not(.bl-ios-standalone) .budget-toolbar > .period-nav {
+    grid-column: 2;
+    margin: 0;
+    padding: 0;
+    gap: 4px;
+  }
+  html:not(.bl-ios-standalone) .budget-toolbar .period-label {
+    flex: 0 0 auto;
+    min-width: 100px;
+  }
+  html:not(.bl-ios-standalone) .budget-toolbar .period-btn {
+    width: 38px;
+    height: 38px;
+  }
+  html:not(.bl-ios-standalone) .budget-toolbar .period-text {
+    font-size: 16px;
+  }
+  html:not(.bl-ios-standalone) .budget-toolbar .period-back {
+    font-size: 12px;
+  }
+  html:not(.bl-ios-standalone) .budget-toolbar :deep(.dlp-menu) {
+    width: 250px;
+    max-width: calc(100vw - 32px);
+    border-radius: 10px;
+    box-shadow: var(--shadow-md);
+  }
+  html:not(.bl-ios-standalone) .budget-toolbar :deep(.dlp-menu:not(:has(.dlp-edit-head)) .dlp-head) {
+    display: none;
+  }
+  html:not(.bl-ios-standalone) .budget-toolbar :deep(.dlp-menu:not(:has(.dlp-edit-head)) .dlp-option) {
+    min-height: 40px;
+  }
+  html:not(.bl-ios-standalone) .budget-cards {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    gap: 16px;
+    align-items: start;
+    padding: 0 24px;
+  }
+  html:not(.bl-ios-standalone) .budget-cards > .card {
+    margin: 16px 0 0;
+  }
+}
+/* #endif */
+
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  /* PC 二级页字阶（2026-12-09） */
+
+.total-label, .card-title { font-size: var(--pc-font-card-title); }
+.amount { font-size: var(--pc-font-body); }
+.total-amounts, .progress-ratio, .status-text, .over-badge, .carry-btn, .cat-desc, .cat-amounts, .hint { font-size: var(--pc-font-caption); }
+.editor-input { font-size: var(--pc-font-emphasis); }
+.editor-btn, .type-option, .set-total-btn { font-size: var(--pc-font-body); }
 }
 </style>

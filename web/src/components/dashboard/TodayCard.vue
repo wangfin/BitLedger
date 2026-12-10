@@ -48,6 +48,9 @@ export default {
       if (this.growth < 0) return 'down'
       return 'flat'
     }
+  },
+  methods: {
+    formatYuan
   }
 }
 </script>

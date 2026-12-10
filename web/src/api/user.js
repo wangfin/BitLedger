@@ -15,3 +15,8 @@ import { put } from '@/utils/request'
 export function updateUserTheme(theme) {
   return put('/user/theme', {}, { theme })
 }
+
+/** 更新当前登录用户昵称；成功响应 data 为 null。 */
+export function updateUserNickname(nickname) {
+  return put('/user/nickname', { nickname })
+}

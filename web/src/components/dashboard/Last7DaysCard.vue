@@ -38,6 +38,7 @@ export default {
     }
   },
   methods: {
+    formatYuan,
     barHeight(value) {
       if (!this.maxExpense) return '0%'
       const h = Math.round((Number(value) / this.maxExpense) * 100)

@@ -42,15 +42,15 @@
           <text v-if="item.remark" class="wl-remark">{{ item.remark }}</text>
         </view>
         <view class="wl-actions">
-          <text class="action-btn" @tap="openSave(item)">存一笔</text>
-          <text class="action-btn" @tap="onEdit(item)">编辑</text>
-          <text class="action-btn danger" @tap="onDelete(item)">删除</text>
+          <text class="action-btn bl-press-fade" @tap="openSave(item)" v-bl-press-text>存一笔</text>
+          <text class="action-btn bl-press-fade" @tap="onEdit(item)" v-bl-press-text>编辑</text>
+          <text class="action-btn danger bl-press-fade" @tap="onDelete(item)" v-bl-press-text>删除</text>
         </view>
       </view>
     </view>
 
     <!-- 新增按钮 -->
-    <view class="add-btn" @tap="onAdd">
+    <view class="add-btn bl-press-scale" role="button" tabindex="0" aria-label="新增愿望" @tap="onAdd" @keydown.enter.prevent="onAdd" @keydown.space.prevent="onAdd" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
       <text>新增愿望</text>
     </view>
 
@@ -77,8 +77,8 @@
           <input class="modal-input" v-model="form.remark" placeholder="选填" maxlength="255" />
         </view>
         <view class="modal-actions">
-          <view class="modal-btn cancel" :class="{ disabled: saving }" @tap="closeModal">取消</view>
-          <view class="modal-btn confirm" :class="{ disabled: saving }" @tap="onSave">{{ saving ? '保存中…' : '保存' }}</view>
+          <view class="modal-btn cancel bl-press-fade" :class="{ disabled: saving }" @tap="closeModal" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">取消</view>
+          <view class="modal-btn confirm bl-press-scale" role="button" tabindex="0" :aria-disabled="saving" aria-label="保存愿望" :class="{ disabled: saving }" @tap="onSave" @keydown.enter.prevent="onSave" @keydown.space.prevent="onSave" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">{{ saving ? '保存中…' : '保存' }}</view>
         </view>
       </view>
     </view>
@@ -93,8 +93,8 @@
           <input class="modal-input" type="digit" v-model="saveAmount" placeholder="正数存入、负数取出" />
         </view>
         <view class="modal-actions">
-          <view class="modal-btn cancel" :class="{ disabled: amountSaving }" @tap="closeSave">取消</view>
-          <view class="modal-btn confirm" :class="{ disabled: amountSaving }" @tap="onSaveAmount">{{ amountSaving ? '处理中…' : '确认' }}</view>
+          <view class="modal-btn cancel bl-press-fade" :class="{ disabled: amountSaving }" @tap="closeSave" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">取消</view>
+          <view class="modal-btn confirm bl-press-scale" role="button" tabindex="0" :aria-disabled="amountSaving" aria-label="确认存入金额" :class="{ disabled: amountSaving }" @tap="onSaveAmount" @keydown.enter.prevent="onSaveAmount" @keydown.space.prevent="onSaveAmount" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">{{ amountSaving ? '处理中…' : '确认' }}</view>
         </view>
       </view>
     </view>
@@ -527,5 +527,44 @@ export default {
 .modal-btn.disabled {
   pointer-events: none;
   opacity: 0.6;
+}
+
+/* #ifdef H5 */
+/* 宽屏普通浏览器：愿望清单限宽，宽屏两列卡片；存一笔/编辑/删除与进度展示不变。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html:not(.bl-ios-standalone) .wl-page {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 24px;
+  }
+}
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1280px) {
+  html:not(.bl-ios-standalone) .list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+    background: transparent;
+    border-radius: 0;
+  }
+  html:not(.bl-ios-standalone) .wl-item,
+  html:not(.bl-ios-standalone) .wl-item:last-child {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  html:not(.bl-ios-standalone) .add-btn {
+    width: calc(50% - 8px);
+  }
+}
+/* #endif */
+
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  /* PC 二级页字阶（2026-12-09） */
+
+.ledger-name { font-size: var(--pc-font-card-title); }
+.wl-title { font-size: var(--pc-font-body); }
+.done-badge, .progress-ratio, .wl-deadline, .wl-remark, .action-btn { font-size: var(--pc-font-caption); }
+.modal-btn { font-size: var(--pc-font-body); }
 }
 </style>

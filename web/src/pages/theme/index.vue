@@ -4,10 +4,10 @@
       <view
         v-for="t in themes"
         :key="t.key"
-        class="theme-card"
+        class="theme-card bl-press-fade"
         :class="{ 'is-active': themeStore.theme === t.key }"
         :data-theme="t.key"
-        @tap="onSelect(t.key)"
+        @tap="onSelect(t.key)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
       >
         <view class="theme-card-head">
           <text class="theme-card-name">{{ t.key }} · {{ t.name }}</text>
@@ -116,4 +116,20 @@ export default {
   border-radius: var(--radius-md);
   border: 1rpx solid var(--border);
 }
+
+/* #ifdef H5 */
+/* 宽屏普通浏览器：主题卡按桌面宽度分列；选择/保存与主题 token 不变。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html:not(.bl-ios-standalone) .theme-page {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 24px;
+  }
+  html:not(.bl-ios-standalone) .theme-list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+/* #endif */
 </style>

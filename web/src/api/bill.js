@@ -1,5 +1,6 @@
-import { get, post, put, del, request, BASE_URL } from '@/utils/request'
-import { getAuthToken, clearAuthToken } from '@/utils/authToken'
+import { get, post, put, del, request, BASE_URL, awaitBinaryGate, captureBinaryQualification, isBinaryQualificationCurrent, isBinaryIdentityReady, binaryStaleError, binaryIdentityRequiredError } from '@/utils/request'
+import { clearAuthToken } from '@/utils/authToken'
+import { useUserStore } from '@/store/user'
 
 /**
  * 收支账单相关接口（bill 无 /list，只有分页）
@@ -11,8 +12,25 @@ import { getAuthToken, clearAuthToken } from '@/utils/authToken'
  *     注：pageSize = -1 表示不分页取全量
  * @returns {Promise<PageResult>} { list: BillVO[], total }
  */
+/**
+ * 多账本查看范围日历日明细（只读）
+ * @param {Object} data { scope:'ALL'|'SELECTED', ledgerIds?:String[], date:'yyyy-MM-dd', pageNo, pageSize }
+ *   ALL 不得携带 ledgerIds；pageSize 使用合理页大小（不用 -1）。
+ * @returns {Promise<Object>} { date, scope, ledgerIds, ledgers, amountsAvailable, dayExpense, dayIncome, total, pageNo, pageSize, list }
+ */
+export function getCalendarDayScope(data = {}) {
+  return post('/bill/calendar-day/scope', data)
+}
+
 export function getBillPage(params = {}) {
   return get('/bill/page', params)
+}
+
+/**
+ * 多账本账单流分页（只读查看范围；游标由服务端签发并原样回传）。
+ */
+export function getBillPageScope(data = {}) {
+  return post('/bill/page/scope', data)
 }
 
 /**
@@ -46,11 +64,30 @@ export function updateBill(data) {
 
 /**
  * 删除账单
- * @param {Number} id
+ * @param {Number|String} id
  * @returns {Promise<Boolean>}
  */
 export function deleteBill(id) {
   return del('/bill/delete', { id })
+}
+
+/**
+ * 批量删除账单（单事务整批成功/整批回滚；同步调整钱包余额，不可撤销）
+ * ID 全程按字符串原样传递（Snowflake 大 ID 精度），不做 Number 转换
+ * @param {Object} params { ledgerId: String, billIds: String[] }
+ * @returns {Promise<Number>} 成功删除条数
+ */
+export function batchDeleteBills({ ledgerId, billIds }) {
+  return post('/bill/batch-delete', { ledgerId, billIds })
+}
+
+/**
+ * 批量修改账单分类（单事务整批成功/整批回滚；仅收支账单，目标分类 type 需一致）
+ * @param {Object} params { ledgerId: String, billIds: String[], categoryId: String }
+ * @returns {Promise<Number>} 成功修改条数
+ */
+export function batchUpdateBillCategory({ ledgerId, billIds, categoryId }) {
+  return put('/bill/batch-category', { ledgerId, billIds, categoryId })
 }
 
 /**
@@ -74,6 +111,27 @@ export function listBillTemplates(ledgerId) {
 }
 
 /**
+ * 当前 store token（内存 token 的镜像）；Pinia 不可用返回 undefined（跳过镜像校验）
+ * @returns {String|undefined}
+ */
+function storeTokenNow() {
+  try {
+    return useUserStore().token || ''
+  } catch (e) {
+    return undefined
+  }
+}
+
+/**
+ * 二进制结果交付/清理前资格（内存 token + store token + 代际一致）
+ * @param {Object} q
+ * @returns {Boolean}
+ */
+function binaryDeliveryOk(q) {
+  return isBinaryQualificationCurrent(q, storeTokenNow())
+}
+
+/**
  * 登录失效处理：清内存 token 并跳转解锁页（与 request.js 同规则）
  */
 function clearAuthAndRedirect() {
@@ -85,10 +143,12 @@ function clearAuthAndRedirect() {
 /**
  * 解包后端 CommonResult：code === 0 resolve(data)，401 清 token 跳解锁页，其余按业务错误 reject。
  * 不泄露响应正文（仅透出 code/msg）。
+ * - 传入资格 q 时：仅当资格仍当前才据 401 清理/跳转，避免旧响应的 401 清掉新会话。
  * @param {Object} body 已解析的 CommonResult 对象
+ * @param {Object} [q] 发送时捕获的二进制身份资格
  * @returns {any} CommonResult.data
  */
-function unwrapCommonResult(body) {
+function unwrapCommonResult(body, q) {
   if (!body || typeof body !== 'object' || !('code' in body)) {
     throw { code: -1, msg: '响应格式异常' }
   }
@@ -96,7 +156,9 @@ function unwrapCommonResult(body) {
     return body.data
   }
   if (body.code === 401) {
-    clearAuthAndRedirect()
+    if (!q || binaryDeliveryOk(q)) {
+      clearAuthAndRedirect()
+    }
     throw { code: 401, msg: '登录已失效' }
   }
   throw { code: body.code, msg: body.msg || '请求失败' }
@@ -120,8 +182,13 @@ function unwrapCommonResult(body) {
 // H5 上传超时：与后端 multipart max-file-size（220MB）上传耗时对齐，选区间最小值 120s
 const UPLOAD_TIMEOUT_MS = 120 * 1000
 
-function uploadFile(url, file, formData = {}) {
-  const token = getAuthToken()
+async function uploadFile(url, file, formData = {}) {
+  // 发送前门闸 + 捕获身份资格（过代际不交付旧账号结果、不据旧 401 清新会话）
+  await awaitBinaryGate(false)
+  const q = captureBinaryQualification()
+  // 私有上传接口：必须携带当前有效身份（匿名/失效 → 受控拒绝，不发网络）
+  if (!isBinaryIdentityReady(q, storeTokenNow())) throw binaryIdentityRequiredError()
+  const token = q.token
   const header = {}
   if (token) {
     header['Authorization'] = `Bearer ${token}`
@@ -156,7 +223,12 @@ function uploadFile(url, file, formData = {}) {
             return
           }
           try {
-            settle(resolve, unwrapCommonResult(body))
+            const data = unwrapCommonResult(body, q)
+            if (!binaryDeliveryOk(q)) {
+              settle(reject, binaryStaleError())
+              return
+            }
+            settle(resolve, data)
           } catch (err) {
             settle(reject, err)
           }
@@ -171,7 +243,7 @@ function uploadFile(url, file, formData = {}) {
         }
         if (parsed && typeof parsed === 'object' && 'code' in parsed) {
           try {
-            settle(reject, unwrapCommonResult(parsed))
+            settle(reject, unwrapCommonResult(parsed, q))
           } catch (err) {
             settle(reject, err)
           }
@@ -193,11 +265,17 @@ function uploadFile(url, file, formData = {}) {
       xhr.onerror = () => {
         settle(reject, { code: -1, msg: '网络异常' })
       }
+      // 发送前一刻再次核验身份资格（不得在捕获后被新会话取代仍发送）
+      if (!binaryDeliveryOk(q)) {
+        settle(reject, binaryStaleError())
+        return
+      }
       xhr.send(fd)
     })
   }
 
   // 非 H5：uni.uploadFile + tempFilePath
+  if (!binaryDeliveryOk(q)) throw binaryStaleError()
   return new Promise((resolve, reject) => {
     uni.uploadFile({
       url: `${BASE_URL}${url}`,
@@ -216,7 +294,12 @@ function uploadFile(url, file, formData = {}) {
           }
         }
         try {
-          resolve(unwrapCommonResult(body))
+          const data = unwrapCommonResult(body, q)
+          if (!binaryDeliveryOk(q)) {
+            reject(binaryStaleError())
+            return
+          }
+          resolve(data)
         } catch (err) {
           reject(err)
         }
@@ -284,14 +367,23 @@ export function deleteBillAttachment(id) {
  * @param {Number} ledgerId 当前账本 id
  * @returns {Promise<Blob>} xlsx Blob（页面直接 URL.createObjectURL 下载）
  */
-export function exportBill(ledgerId) {
-  const token = getAuthToken()
+export async function exportBill(ledgerId) {
+  await awaitBinaryGate(false)
+  const q = captureBinaryQualification()
+  // 私有导出接口：必须携带当前有效身份（匿名/失效 → 受控拒绝，不发网络）
+  if (!isBinaryIdentityReady(q, storeTokenNow())) throw binaryIdentityRequiredError()
+  const token = q.token
   const header = {}
   if (token) {
     header['Authorization'] = `Bearer ${token}`
   }
 
   return new Promise((resolve, reject) => {
+    // 发送前一刻再次核验身份资格
+    if (!binaryDeliveryOk(q)) {
+      reject(binaryStaleError())
+      return
+    }
     // 导出响应体较大（xlsx 全部账单），沿用上传超时下限 120s，避免异常卡住时 Promise 长期 pending
     uni.request({
       url: `${BASE_URL}/bill/export?ledgerId=${ledgerId}`,
@@ -301,6 +393,11 @@ export function exportBill(ledgerId) {
       header,
       timeout: UPLOAD_TIMEOUT_MS,
       success: (res) => {
+        // 过代际：不交付旧账号导出文件（也不据旧 401 清掉新会话）
+        if (!binaryDeliveryOk(q)) {
+          reject(binaryStaleError())
+          return
+        }
         // H5 下正常导出返回 xlsx 字节（200 且非 CommonResult 结构）直接转 Blob
         if (res.statusCode === 200) {
           const data = res.data
@@ -313,9 +410,11 @@ export function exportBill(ledgerId) {
                 const body = JSON.parse(text)
                 if (body.code !== 0) {
                   if (body.code === 401) {
-                    clearAuthToken()
-                    uni.removeStorageSync('bitledger_current_ledger')
-                    uni.reLaunch({ url: '/pages/unlock/index' })
+                    if (binaryDeliveryOk(q)) {
+                      clearAuthToken()
+                      uni.removeStorageSync('bitledger_current_ledger')
+                      uni.reLaunch({ url: '/pages/unlock/index' })
+                    }
                     reject({ code: 401, msg: '登录已失效' })
                   } else {
                     reject({ code: body.code, msg: body.msg || '请求失败' })

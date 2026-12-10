@@ -10,9 +10,9 @@
       <view
         v-for="tab in typeTabs"
         :key="tab.value"
-        class="type-tab"
+        class="type-tab bl-press-fade"
         :class="{ active: type === tab.value }"
-        @tap="onTypeChange(tab.value)"
+        @tap="onTypeChange(tab.value)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
       >
         {{ tab.label }}
       </view>
@@ -31,7 +31,7 @@
     <!-- 一级分类列表 -->
     <view v-else class="list">
       <view v-for="item in topCategories" :key="item.id" class="cat-group">
-        <view class="cat-item" @tap="onToggle(item.id)">
+        <view class="cat-item bl-press-fade" @tap="onToggle(item.id)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
           <view class="cat-left">
             <view class="cat-icon"><category-icon :icon="item.icon || ''" :name="item.name" size="48rpx"/></view>
             <view class="cat-info">
@@ -72,7 +72,7 @@
     </view>
 
     <!-- 新增按钮 -->
-    <view class="add-btn" @tap="onAdd">
+    <view class="add-btn bl-press-scale" role="button" tabindex="0" aria-label="新增分类" @tap="onAdd" @keydown.enter.prevent="onAdd" @keydown.space.prevent="onAdd" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
       <text>新增分类</text>
     </view>
 
@@ -535,5 +535,48 @@ export default {
 
 .modal-btn.disabled {
   opacity: 0.6;
+}
+
+/* #ifdef H5 */
+/* 宽屏普通浏览器：类型切换与分类树限宽；宽屏一级分类两列卡片，展开/子类/动作不变。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html:not(.bl-ios-standalone) .cat-page {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 24px;
+  }
+  html:not(.bl-ios-standalone) .type-tabs {
+    max-width: 520px;
+  }
+}
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1280px) {
+  html:not(.bl-ios-standalone) .list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+    background: transparent;
+    border-radius: 0;
+  }
+  html:not(.bl-ios-standalone) .cat-group,
+  html:not(.bl-ios-standalone) .cat-group:last-child {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  html:not(.bl-ios-standalone) .add-btn {
+    width: calc(50% - 8px);
+  }
+}
+/* #endif */
+
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  /* PC 二级页字阶（2026-12-09） */
+
+.ledger-name { font-size: var(--pc-font-card-title); }
+.cat-name { font-size: var(--pc-font-body); }
+.preset-tag, .cat-hint, .action-btn, .sub-empty { font-size: var(--pc-font-caption); }
+.modal-btn { font-size: var(--pc-font-body); }
 }
 </style>

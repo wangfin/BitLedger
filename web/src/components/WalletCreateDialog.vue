@@ -15,8 +15,8 @@
         <input class="dialog-input" type="digit" v-model="form.balance" placeholder="0.00" />
       </view>
       <view class="dialog-actions">
-        <view class="dialog-btn cancel" @tap="onCancel">取消</view>
-        <view class="dialog-btn confirm" @tap="onConfirm">保存</view>
+        <view class="dialog-btn cancel bl-press-fade" @tap="onCancel" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">取消</view>
+        <view class="dialog-btn confirm bl-press-scale" :class="{ 'bl-press-busy': saving }" role="button" tabindex="0" aria-label="保存钱包" @tap="onConfirm" @keydown.enter.prevent="onConfirm" @keydown.space.prevent="onConfirm" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">保存</view>
       </view>
     </view>
   </view>
@@ -89,4 +89,7 @@ export default {
 .dialog-btn { flex: 1; text-align: center; padding: 20rpx 0; border-radius: 8rpx; font-size: 30rpx; }
 .dialog-btn.cancel { background: var(--bg); color: var(--text-secondary); margin-right: 20rpx; }
 .dialog-btn.confirm { background: var(--color-primary-500); color: var(--text-inverse); }
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  .dialog-btn { font-size: var(--pc-font-body); }
+}
 </style>

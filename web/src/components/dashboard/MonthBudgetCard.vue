@@ -1,5 +1,5 @@
 <template>
-  <view class="card" @tap="$emit('tap')">
+  <view class="card bl-press-fade" @tap="$emit('tap')" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
     <view class="card-title">本月预算</view>
     <view class="budget-num">
       <text class="budget-label">预算</text>
@@ -34,6 +34,9 @@ export default {
       if (p >= 80) return 'orange'
       return 'blue'
     }
+  },
+  methods: {
+    formatYuan
   }
 }
 </script>

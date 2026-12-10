@@ -19,6 +19,15 @@ export function getWalletList(ledgerId) {
  * @param {Number} ledgerId 账本 id
  * @returns {Promise<WalletAssetSummaryVO>} { totalAsset, totalDebt, netAsset, groups:[{ group, groupName, subtotal, wallets:[{id,name,type,typeName,icon,balance}] }] }
  */
+/**
+ * 多账本查看范围资产快照（只读）
+ * @param {Object} data { scope:'ALL'|'SELECTED', ledgerIds?:String[] }
+ * @returns {Promise<Object>} { scope, snapshot, ledgerIds, ledgers:[{ledgerId,ledgerName,amountsAvailable,currency,currencies,totalAsset,totalDebt,netAsset,groups}] }
+ */
+export function getAssetSummaryScope(data = {}) {
+  return post('/wallet/asset-summary/scope', data)
+}
+
 export function getAssetSummary(ledgerId) {
   return get('/wallet/asset-summary', { ledgerId })
 }

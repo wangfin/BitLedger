@@ -8,27 +8,65 @@
  * - 页面销毁时应调用 revokeAttachmentUrl 释放 H5 Object URL，避免内存泄漏。
  */
 
-import { BASE_URL } from '@/utils/request'
-import { getAuthToken } from '@/utils/authToken'
+import { BASE_URL, awaitBinaryGate, captureBinaryQualification, isBinaryQualificationCurrent, isBinaryIdentityReady, binaryStaleError, binaryIdentityRequiredError } from '@/utils/request'
+import { useUserStore } from '@/store/user'
+
+/**
+ * 当前 store token（内存 token 的镜像）；Pinia 不可用返回 undefined（跳过镜像校验）
+ * @returns {String|undefined}
+ */
+function storeTokenNow() {
+  try {
+    return useUserStore().token || ''
+  } catch (e) {
+    return undefined
+  }
+}
+
+/**
+ * 二进制结果交付前资格（内存 token + store token + 代际一致）
+ * @param {Object} q
+ * @returns {Boolean}
+ */
+function binaryDeliveryOk(q) {
+  return isBinaryQualificationCurrent(q, storeTokenNow())
+}
 
 /**
  * 受认证获取附件可显示地址（H5 返回 Object URL / 非 H5 返回临时文件路径）
+ * - 发送前等待启动恢复门闸并在会话暂不可用时 fail-closed 不发网络；
+ * - 私有附件接口：发送前必须携带当前有效身份（匿名/失效 → 受控拒绝，不发网络）；
+ * - 交付前后校验身份资格：过代际（跨标签新认证/退出意图）→ 不交付旧账号文件、不据旧响应清掉新会话。
  * @param {Number} id 附件 id
  * @returns {Promise<String>} 可渲染地址
  */
-export function loadAttachmentUrl(id) {
-  const token = getAuthToken()
+export async function loadAttachmentUrl(id) {
+  await awaitBinaryGate(false)
+  const q = captureBinaryQualification()
+  // 私有附件下载：必须携带当前有效身份
+  if (!isBinaryIdentityReady(q, storeTokenNow())) throw binaryIdentityRequiredError()
+  const token = q.token
   const url = `${BASE_URL}/bill/attachment/download?id=${encodeURIComponent(id)}`
   const header = token ? { Authorization: `Bearer ${token}` } : {}
 
   // #ifdef H5
   return new Promise((resolve, reject) => {
+    // 发送前一刻再次核验身份资格
+    if (!binaryDeliveryOk(q)) {
+      reject(binaryStaleError())
+      return
+    }
     uni.request({
       url,
       method: 'GET',
       responseType: 'arraybuffer',
       header,
       success: (res) => {
+        // 过代际：不交付旧账号文件（也不据旧响应清掉新会话）
+        if (!binaryDeliveryOk(q)) {
+          reject(binaryStaleError())
+          return
+        }
         if (res.statusCode === 200 && res.data instanceof ArrayBuffer && res.data.byteLength > 0) {
           // 附件为图片字节 → Blob → Object URL，避免把 token 放 URL 上
           const blob = new Blob([res.data])
@@ -44,11 +82,16 @@ export function loadAttachmentUrl(id) {
   // #endif
 
   // #ifndef H5
+  if (!binaryDeliveryOk(q)) throw binaryStaleError()
   return new Promise((resolve, reject) => {
     uni.downloadFile({
       url,
       header,
       success: (res) => {
+        if (!binaryDeliveryOk(q)) {
+          reject(binaryStaleError())
+          return
+        }
         if (res.statusCode === 200 && res.tempFilePath) {
           resolve(res.tempFilePath)
         } else {

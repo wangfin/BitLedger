@@ -1,22 +1,37 @@
 <template>
-  <view class="detail-page">
+  <view class="detail-page" :class="{ 'detail-page-pc': pcBack }">
+    <!-- 宽屏普通浏览器复用固定左栏；仅切换模块时离开，返回仍走本页原 handler -->
+    <desktop-tab-nav active="bill" />
     <!-- 顶部：返回 + 标题 + 更多菜单 -->
     <view class="nav-bar">
-      <view class="nav-back" hover-class="nav-btn-hover" hover-start-time="0" hover-stay-time="200" role="button" aria-label="返回" @tap="onBack">
-        <text class="nav-arrow">‹</text>
+      <view
+        class="nav-back"
+        :tabindex="pcBack ? 0 : null"
+        hover-class="nav-btn-hover"
+        hover-start-time="0"
+        hover-stay-time="200"
+        role="button"
+        aria-label="返回"
+        @tap="onBack"
+        @keydown="onBackKey"
+      >
+        <text v-if="!pcBack" class="nav-arrow">‹</text>
+        <text v-if="pcBack" class="nav-back-label">← 返回</text>
       </view>
       <text class="nav-title">账单详情</text>
-      <view class="nav-more" hover-class="nav-btn-hover" hover-start-time="0" hover-stay-time="200" role="button" aria-label="更多操作" @tap="showMenu = true">
+      <view v-if="canWrite" class="nav-more" hover-class="nav-btn-hover" hover-start-time="0" hover-stay-time="200" role="button" aria-label="更多操作" @tap="showMenu = true">
         <text class="nav-more-dot">⋮</text>
       </view>
     </view>
 
-    <!-- 更多菜单弹层 -->
-    <view v-if="showMenu" class="popup-mask" @tap="showMenu = false">
+    <view class="detail-body">
+      <view v-if="viewOnly && bill" class="readonly-notice">只读查看 · 所属账本：{{ ledgerName }}</view>
+      <!-- 更多菜单弹层 -->
+      <view v-if="showMenu && canWrite" class="popup-mask" @tap="showMenu = false">
       <view class="popup" @tap.stop>
-        <view class="popup-item" @tap="onEdit">编辑</view>
-        <view class="popup-item danger" @tap="onDelete">删除</view>
-        <view class="popup-cancel" @tap="showMenu = false">取消</view>
+        <view class="popup-item bl-press-fade" @tap="onEdit" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">编辑</view>
+        <view class="popup-item danger bl-press-fade" @tap="onDelete" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">删除</view>
+        <view class="popup-cancel bl-press-fade" @tap="showMenu = false" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">取消</view>
       </view>
     </view>
 
@@ -60,7 +75,7 @@
             <image
               v-for="a in attachments"
               :key="a.id"
-              class="attachment-thumb"
+              class="attachment-thumb bl-press-fade"
               :src="attachSrc(a)"
               mode="aspectFill"
               @tap="previewAttachment(a)"
@@ -95,24 +110,25 @@
         </view>
         <view class="field" v-if="bill.relatedBillId">
           <text class="field-label">关联账单</text>
-          <text class="field-value link" @tap="goRelated(bill.relatedBillId)">#{{ bill.relatedBillId }}</text>
+          <text class="field-value link bl-press-fade" @tap="goRelated(bill.relatedBillId)" v-bl-press-text>#{{ bill.relatedBillId }}</text>
         </view>
       </view>
 
       <!-- 底部按钮 -->
-      <view class="bottom-btns">
+      <view v-if="canWrite" class="bottom-btns">
         <view
-          class="action-btn refund"
+          class="action-btn refund bl-press-fade"
           :class="{ disabled: refundDisabled }"
-          @tap="onRefund"
+          @tap="onRefund" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
         >
           <text>{{ refundDisabled ? '不可退款' : '退款' }}</text>
         </view>
-        <view class="action-btn edit" @tap="onEdit">
+        <view class="action-btn edit bl-press-fade" @tap="onEdit" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
           <text>编辑</text>
         </view>
       </view>
-    </template>
+      </template>
+    </view>
   </view>
 </template>
 
@@ -126,15 +142,40 @@ import { getWalletList } from '@/api/wallet'
 import { getCategoryPage } from '@/api/category'
 import { loadAttachmentUrl, revokeAttachmentUrl } from '@/utils/attachment'
 import CategoryIcon from '@/components/CategoryIcon.vue'
+import DesktopTabNav from '@/components/DesktopTabNav.vue'
+
+// 只用于普通浏览器宽屏业务子页；已安装 PWA / iOS 主屏 / 窄屏保持原返回图标与行为。
+function isPcBackMode() {
+  if (typeof window === 'undefined') return false
+  if (window.navigator && window.navigator.standalone === true) return false
+  const matches = (query) => {
+    try {
+      return !!(window.matchMedia && window.matchMedia(query).matches)
+    } catch (e) {
+      return false
+    }
+  }
+  if (!matches('(display-mode: browser)')) return false
+  if (matches('(display-mode: standalone)')
+      || matches('(display-mode: minimal-ui)')
+      || matches('(display-mode: fullscreen)')
+      || matches('(display-mode: window-controls-overlay)')) {
+    return false
+  }
+  if (!matches('(hover: hover) and (pointer: fine)')) return false
+  return window.innerWidth >= 1100
+}
 
 export default {
   name: 'BillDetail',
-  components: { CategoryIcon },
+  components: { CategoryIcon, DesktopTabNav },
   data() {
     return {
       id: null,
+      readOnly: false,
       loading: false,
       showMenu: false,
+      pcBack: false,
       bill: null,
       wallets: [],
       categories: [],
@@ -150,6 +191,17 @@ export default {
     refundDisabled() {
       const type = this.bill ? this.bill.type : null
       return !this.bill || type !== 1 || this.bill.isRefund === true
+    },
+    viewOnly() {
+      return this.readOnly || (!!this.bill && (!this.bill.ledgerId || !this.currentLedgerId || String(this.bill.ledgerId) !== String(this.currentLedgerId)))
+    },
+    canWrite() {
+      return !!this.bill
+        && !!this.bill.ledgerId
+        && !!this.currentLedgerId
+        && String(this.bill.ledgerId) === String(this.currentLedgerId)
+        && !this.loading
+        && !this.readOnly
     },
     headTitle() {
       if (!this.bill) return ''
@@ -203,11 +255,23 @@ export default {
     this.ledgerStore = useLedgerStore()
     this.themeStore = useThemeStore()
   },
+  mounted() {
+    this.syncPcBack()
+    // #ifdef H5
+    window.addEventListener('resize', this.syncPcBack)
+    // #endif
+  },
+  beforeUnmount() {
+    // #ifdef H5
+    window.removeEventListener('resize', this.syncPcBack)
+    // #endif
+  },
   onLoad(options) {
     // 路由 id 原样按字符串保存/请求，不做数值转换，避免 Snowflake 大 ID 精度丢失
     if (options && options.id) {
       this.id = options.id
     }
+    this.readOnly = !!(options && (options.readOnly === '1' || options.readOnly === 'true'))
   },
   onShow() {
     this.loadDetail()
@@ -220,19 +284,20 @@ export default {
     async loadDetail() {
       if (!this.id) return
       this.loading = true
+      this.bill = null
       try {
         if (!this.currentLedgerId) {
           await this.ledgerStore.loadLedgerList()
         }
-        await Promise.all([this.loadMaps(), this.loadBill()])
+        await this.loadBill()
+        if (this.bill) await this.loadMaps(this.bill.ledgerId)
       } catch (err) {
         handleError(err)
       } finally {
         this.loading = false
       }
     },
-    async loadMaps() {
-      const ledgerId = this.currentLedgerId
+    async loadMaps(ledgerId) {
       if (!ledgerId) return
       const [wallets, presetCats, ownCats] = await Promise.all([
         getWalletList(ledgerId),
@@ -290,10 +355,21 @@ export default {
       const w = this.wallets.find((x) => x.id === id)
       return w ? w.name : ''
     },
+    syncPcBack() {
+      this.pcBack = isPcBackMode()
+    },
+    onBackKey(e) {
+      if (!this.pcBack) return
+      if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return
+      if (e.repeat || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return
+      e.preventDefault()
+      this.onBack()
+    },
     onBack() {
       uni.navigateBack()
     },
     onEdit() {
+      if (!this.canWrite) return
       // 退款记录（type=7）为系统生成、不允许进入普通编辑（后端 REFUND_BILL_UPDATE_DENIED）
       if (this.bill && this.bill.type === 7) {
         uni.showToast({ title: '退款记录不可编辑', icon: 'none' })
@@ -303,12 +379,13 @@ export default {
       uni.navigateTo({ url: `/pages/bill/add?id=${this.id}` })
     },
     onDelete() {
+      if (!this.canWrite) return
       this.showMenu = false
       uni.showModal({
         title: '提示',
         content: '确定删除该账单吗？',
         success: async (res) => {
-          if (!res.confirm) return
+          if (!res.confirm || !this.canWrite) return
           try {
             await deleteBill(this.id)
             uni.showToast({ title: '已删除', icon: 'success' })
@@ -322,6 +399,7 @@ export default {
       })
     },
     onRefund() {
+      if (!this.canWrite) return
       if (this.refundDisabled) {
         uni.showToast({ title: '该账单不可退款', icon: 'none' })
         return
@@ -330,7 +408,7 @@ export default {
         title: '退款',
         content: `确认对该账单执行退款吗？将自动生成一笔退款记录并加回钱包余额。`,
         success: async (res) => {
-          if (!res.confirm) return
+          if (!res.confirm || !this.canWrite) return
           try {
             await refundBill(this.id)
             uni.showToast({ title: '退款成功', icon: 'success' })
@@ -344,7 +422,7 @@ export default {
       })
     },
     goRelated(relatedId) {
-      uni.navigateTo({ url: `/pages/bill/detail?id=${relatedId}` })
+      uni.navigateTo({ url: `/pages/bill/detail?id=${relatedId}${this.viewOnly ? '&readOnly=1' : ''}` })
     },
   },
 }
@@ -364,6 +442,16 @@ function themePrimary(theme) {
   min-height: 100vh;
   background: var(--bg);
   padding-bottom: calc(160rpx + env(safe-area-inset-bottom));
+}
+
+.readonly-notice {
+  max-width: 900rpx;
+  margin: 20rpx auto;
+  padding: 16rpx 24rpx;
+  color: var(--text-secondary);
+  background: var(--surface);
+  border-radius: 12rpx;
+  font-size: 26rpx;
 }
 
 /* 顶部导航 */
@@ -610,5 +698,106 @@ function themePrimary(theme) {
 .action-btn.edit {
   background: var(--color-primary-500);
   color: var(--text-inverse);
+}
+
+/* 宽屏普通浏览器：页头全宽、返回锚点与默认 uni 页头一致；正文仍由 .detail-body 限宽。 */
+.detail-page-pc .nav-bar {
+  height: 44px;
+  padding: 3px;
+  box-sizing: border-box;
+}
+.detail-page-pc .nav-back {
+  width: auto;
+  height: 38px;
+  margin-left: 6px;
+  padding: 0 12px;
+  border: 1px solid var(--color-primary-200);
+  border-radius: 8px;
+  gap: 4px;
+  box-sizing: border-box;
+  color: var(--text-primary);
+  background: var(--color-primary-50);
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+.detail-page-pc .nav-arrow {
+  font-size: 15px;
+  line-height: 1;
+}
+.detail-page-pc .nav-back-label {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+.detail-page-pc .nav-title {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  max-width: calc(100% - 200px);
+  transform: translate(-50%, -50%);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.detail-page-pc .nav-back:active {
+  background: var(--color-primary-200);
+  transform: scale(0.97);
+}
+.detail-page-pc .nav-back:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .detail-page-pc .nav-back:not(:active):hover {
+    background: var(--color-primary-100);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .detail-page-pc .nav-back {
+    transition: none;
+  }
+  .detail-page-pc .nav-back:active {
+    transform: none;
+  }
+}
+
+/* #ifdef H5 */
+/* 宽屏普通浏览器：详情内容限宽居中，底部操作条同步限宽；弹层/返回/删除逻辑不变。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html:not(.bl-ios-standalone) .detail-body {
+    max-width: 800px;
+    margin: 0 auto;
+  }
+  html:not(.bl-ios-standalone) .bottom-btns {
+    max-width: 800px;
+    margin: 0 auto;
+  }
+}
+/* 宽屏普通浏览器：复用 DesktopTabNav 固定左栏（同一 1100 + fine 门控由组件与根类保证）。
+   页头/正文/底栏/更多弹层整体让位左栏宽度，只改本页局部样式，不动全局 shell。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html.bl-desktop-mode .detail-page {
+    padding-left: var(--bl-desktop-nav-width, 216px);
+    box-sizing: border-box;
+  }
+  html.bl-desktop-mode .bottom-btns {
+    left: var(--bl-desktop-nav-width, 216px);
+  }
+  html.bl-desktop-mode .popup-mask {
+    left: var(--bl-desktop-nav-width, 216px);
+  }
+}
+/* #endif */
+
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  /* PC 二级页字阶（2026-12-09） */
+
+.head-title { font-size: var(--pc-font-card-title); }
+.field-label, .field-value, .popup-cancel { font-size: var(--pc-font-body); }
+.action-btn, .popup-item { font-size: var(--pc-font-card-title); }
+.refund-badge { font-size: var(--pc-font-caption); }
 }
 </style>

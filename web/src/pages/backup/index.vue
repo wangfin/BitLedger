@@ -6,7 +6,7 @@
       <view class="cur-ledger">
         当前账本：<text class="ledger-name">{{ currentLedgerName }}</text>
       </view>
-      <button class="btn-primary" :loading="exporting" :disabled="!currentLedgerId" @tap="onExport">
+      <button class="btn-primary bl-press-scale" :loading="exporting" :disabled="!currentLedgerId" @tap="onExport" hover-class="button-hover bl-press-touch">
         导出备份
       </button>
       <view v-if="!currentLedgerId" class="tip">请先在「账本」页选择或创建账本</view>
@@ -16,8 +16,8 @@
       <view class="card-title">数据恢复</view>
       <view class="card-sub">支持 v1 JSON / v2 ZIP 备份；仅支持导入到<b>新账本</b>，请先新建一个空账本作为恢复目标</view>
       <view class="btn-group">
-        <button class="btn-plain" @tap="onNewLedger">+ 新建空账本</button>
-        <button class="btn-plain" :loading="importing" @tap="onPickFile">选择备份文件</button>
+        <button class="btn-plain bl-press-fade" @tap="onNewLedger" hover-class="button-hover bl-press-touch">+ 新建空账本</button>
+        <button class="btn-plain bl-press-fade" :loading="importing" @tap="onPickFile" hover-class="button-hover bl-press-touch">选择备份文件</button>
       </view>
       <view v-if="targetLedgerId" class="cur-ledger">
         恢复目标：<text class="ledger-name">{{ targetLedgerName }}</text>
@@ -53,7 +53,7 @@
         仅支持导入到<b>新建空账本</b>：目标账本已存在任何数据（钱包/分类/账单/预算/标签/关联/关键词/周期/愿望/附件）将被拒绝；同一账本不允许二次导入。
       </view>
       <view v-if="!targetLedgerId" class="tip warn">请先新建一个目标账本后再确认导入</view>
-      <button class="btn-primary" :loading="importing" :disabled="!targetLedgerId" @tap="onConfirmImport">
+      <button class="btn-primary bl-press-fade" :loading="importing" :disabled="!targetLedgerId" @tap="onConfirmImport" hover-class="button-hover bl-press-touch">
         确认导入
       </button>
     </view>
@@ -314,5 +314,25 @@ export default {
   font-size: 26rpx;
   color: var(--text-primary);
   text-align: center;
+}
+
+/* #ifdef H5 */
+/* 宽屏普通浏览器：备份/恢复按内容限宽居中；导出、恢复目标与确认导入流程不变。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html:not(.bl-ios-standalone) .backup-page {
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 24px;
+  }
+}
+/* #endif */
+
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  /* PC 二级页字阶（2026-12-09） */
+
+.card-title { font-size: var(--pc-font-card-title); }
+.card-sub, .cur-ledger, .preview-sub, .row-label, .row-val { font-size: var(--pc-font-secondary); }
+.btn-primary, .btn-plain { font-size: var(--pc-font-body); }
+.tip { font-size: var(--pc-font-caption); }
 }
 </style>

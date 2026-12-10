@@ -311,3 +311,128 @@
   --shadow-md: 0 4px 6px rgba(249,115,22,0.08), 0 10px 15px rgba(249,115,22,0.12);
   --backdrop-blur: blur(20px) saturate(180%);
 }
+
+/* === PC 统一字阶（2026-12-09）===
+ * 与主题无关的单一字号来源；只被宽屏普通浏览器门控规则消费，
+ * 移动端 / 已安装 PWA / iOS standalone 继续使用原有 rpx，不受影响。
+ */
+:root {
+  --pc-font-caption: 12px;
+  --pc-font-secondary: 13px;
+  --pc-font-body: 14px;
+  --pc-font-card-title: 16px;
+  --pc-font-emphasis: 18px;
+  --pc-font-metric: 24px;
+  --pc-font-display: 28px;
+}
+
+/* === 账单 / 日历 / 资产 / 统计四页的收支语义色 ===
+ * 单一色值源；只作用于四页根节点下的 money-* 语义 class，不新增主题 token。
+ * 不改全站 success/danger、按钮或预算告警；B/C/E 复用 A 的可读浅色变体。
+ */
+html :is(.bill-page, .calendar-page, .asset-page, .stats-page) .money-in {
+  color: #0F766E;
+}
+
+html :is(.bill-page, .calendar-page, .asset-page, .stats-page) .money-out {
+  color: #B83E37;
+}
+
+html :is(.bill-page, .calendar-page, .asset-page, .stats-page) .money-neutral {
+  color: #404040;
+}
+
+[data-theme="D"] :is(.bill-page, .calendar-page, .asset-page, .stats-page) .money-in,
+.theme-D :is(.bill-page, .calendar-page, .asset-page, .stats-page) .money-in {
+  color: #5EEAD4;
+}
+
+[data-theme="D"] :is(.bill-page, .calendar-page, .asset-page, .stats-page) .money-out,
+.theme-D :is(.bill-page, .calendar-page, .asset-page, .stats-page) .money-out {
+  color: #FDA39A;
+}
+
+[data-theme="D"] :is(.bill-page, .calendar-page, .asset-page, .stats-page) .money-neutral,
+.theme-D :is(.bill-page, .calendar-page, .asset-page, .stats-page) .money-neutral {
+  color: #D2D2DC;
+}
+
+/* SVG / 纯图形目标：颜色由同一 money-* class 的 color 驱动 currentColor */
+.stats-page .income-line.money-in,
+.stats-page .expense-line.money-out {
+  stroke: currentColor;
+}
+
+.stats-page .income-point.money-in,
+.stats-page .expense-point.money-out {
+  fill: currentColor;
+}
+
+.stats-page .income-dot.money-in,
+.stats-page .expense-dot.money-out {
+  stroke: currentColor;
+}
+
+.stats-page .trend-legend .legend-mark.money-in,
+.stats-page .trend-legend .legend-mark.money-out {
+  background: currentColor;
+}
+
+.stats-page .trend-bar.money-in,
+.stats-page .trend-bar.money-out {
+  background: currentColor;
+}
+
+.stats-page .asset-color.money-neutral,
+.stats-page .asset-color.money-out {
+  background: currentColor;
+}
+
+.stats-page .asset-donut-ring {
+  background: conic-gradient(#404040 0% var(--asset-net-pct, 100%), #B83E37 var(--asset-net-pct, 100%) 100%);
+}
+
+[data-theme="D"] .stats-page .asset-donut-ring {
+  background: conic-gradient(#D2D2DC 0% var(--asset-net-pct, 100%), #FDA39A var(--asset-net-pct, 100%) 100%);
+}
+
+/* 分类环 rank：A 默认蓝阶，D 蓝阶；B/C/E 沿主题；其余分类中性灰 */
+.stats-page .category-panel .rank-1 { color: #2563EB; }
+.stats-page .category-panel .rank-2 { color: #4F87FF; }
+.stats-page .category-panel .rank-3 { color: #8AAFFF; }
+.stats-page .category-panel .rank-4 { color: #1D4ED8; }
+.stats-page .category-panel .rank-5 { color: #B8CEFF; }
+.stats-page .category-panel .rank-6 { color: #DCE7FF; }
+.stats-page .category-panel .rank-rest { color: #D4D4D4; }
+
+:is([data-theme="B"], .theme-B) .stats-page .category-panel .rank-1 { color: #171717; }
+:is([data-theme="B"], .theme-B) .stats-page .category-panel .rank-2 { color: #404040; }
+:is([data-theme="B"], .theme-B) .stats-page .category-panel .rank-3 { color: #737373; }
+:is([data-theme="B"], .theme-B) .stats-page .category-panel .rank-4 { color: #A6A6A6; }
+:is([data-theme="B"], .theme-B) .stats-page .category-panel .rank-5 { color: #CFCFCF; }
+:is([data-theme="B"], .theme-B) .stats-page .category-panel .rank-6 { color: #E8E8E8; }
+:is([data-theme="B"], .theme-B) .stats-page .category-panel .rank-rest { color: #B0B0B0; }
+
+:is([data-theme="C"], .theme-C) .stats-page .category-panel .rank-1 { color: #8B6F47; }
+:is([data-theme="C"], .theme-C) .stats-page .category-panel .rank-2 { color: #6F5836; }
+:is([data-theme="C"], .theme-C) .stats-page .category-panel .rank-3 { color: #B89B71; }
+:is([data-theme="C"], .theme-C) .stats-page .category-panel .rank-4 { color: #A08A6B; }
+:is([data-theme="C"], .theme-C) .stats-page .category-panel .rank-5 { color: #C2AD8C; }
+:is([data-theme="C"], .theme-C) .stats-page .category-panel .rank-6 { color: #E8DFD0; }
+:is([data-theme="C"], .theme-C) .stats-page .category-panel .rank-rest { color: #B3A48C; }
+
+:is([data-theme="D"], .theme-D) .stats-page .category-panel .rank-1 { color: #BFDBFE; }
+:is([data-theme="D"], .theme-D) .stats-page .category-panel .rank-2 { color: #93C5FD; }
+:is([data-theme="D"], .theme-D) .stats-page .category-panel .rank-3 { color: #60A5FA; }
+:is([data-theme="D"], .theme-D) .stats-page .category-panel .rank-4 { color: #3B82F6; }
+:is([data-theme="D"], .theme-D) .stats-page .category-panel .rank-5 { color: #2563EB; }
+:is([data-theme="D"], .theme-D) .stats-page .category-panel .rank-6 { color: #1D4ED8; }
+:is([data-theme="D"], .theme-D) .stats-page .category-panel .rank-rest { color: #80808A; }
+
+:is([data-theme="E"], .theme-E) .stats-page .category-panel .rank-1 { color: #F97316; }
+:is([data-theme="E"], .theme-E) .stats-page .category-panel .rank-2 { color: #EA580C; }
+:is([data-theme="E"], .theme-E) .stats-page .category-panel .rank-3 { color: #FB923C; }
+:is([data-theme="E"], .theme-E) .stats-page .category-panel .rank-4 { color: #FDBA74; }
+:is([data-theme="E"], .theme-E) .stats-page .category-panel .rank-5 { color: #FED7AA; }
+:is([data-theme="E"], .theme-E) .stats-page .category-panel .rank-6 { color: #FFEDD5; }
+:is([data-theme="E"], .theme-E) .stats-page .category-panel .rank-rest { color: #D4D4D4; }

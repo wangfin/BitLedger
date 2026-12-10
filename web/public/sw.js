@@ -3,7 +3,7 @@
  * - 版本化缓存：升级构建后递增 CACHE_VERSION，activate 只清理本应用旧版本缓存。
  * - 导航请求 network-first，网络不可用时回退离线壳。
  */
-const CACHE_VERSION = 'bitledger-shell-v2';
+const CACHE_VERSION = 'bitledger-shell-v20261010-001';
 const SHELL_CACHE = CACHE_VERSION;
 const SHELL_URLS = ['/', '/index.html'];
 

@@ -29,19 +29,19 @@
           <text v-if="item.lastGenerateTime" class="rule-sort">最近生成 {{ item.lastGenerateTime }}</text>
         </view>
         <view class="rule-actions">
-          <text class="action-btn" :class="{ disabled: triggeringId === item.id }" @tap="onTrigger(item)">{{ triggeringId === item.id ? '生成中…' : '立即生成' }}</text>
-          <text class="action-btn" @tap="onEdit(item)">编辑</text>
-          <text class="action-btn danger" @tap="onDelete(item)">删除</text>
+          <text class="action-btn bl-press-fade" :class="{ disabled: triggeringId === item.id }" @tap="onTrigger(item)" v-bl-press-text>{{ triggeringId === item.id ? '生成中…' : '立即生成' }}</text>
+          <text class="action-btn bl-press-fade" @tap="onEdit(item)" v-bl-press-text>编辑</text>
+          <text class="action-btn danger bl-press-fade" @tap="onDelete(item)" v-bl-press-text>删除</text>
         </view>
       </view>
     </view>
 
     <!-- 新增按钮 -->
     <view class="add-bar">
-      <view class="add-btn" @tap="onAdd">
+      <view class="add-btn bl-press-scale" role="button" tabindex="0" aria-label="新增规则" @tap="onAdd" @keydown.enter.prevent="onAdd" @keydown.space.prevent="onAdd" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
         <text>新增规则</text>
       </view>
-      <view class="ai-add-btn" @tap="openAiSuggest">
+      <view class="ai-add-btn bl-press-fade" @tap="openAiSuggest" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
         <text>AI发现</text>
       </view>
     </view>
@@ -58,7 +58,7 @@
                 {{ c.type === 2 ? '收入' : '支出' }} · {{ formatYuan(c.amount) }} · {{ c.periodType === 2 ? '每周' : '每月' }}
                 {{ c.periodType === 2 ? weekNameOf(c.dayOfWeek) : (c.dayOfMonth + '日') }}
               </text>
-              <view class="ai-cand-btn" @tap="onAdoptCandidate(c)">采用</view>
+              <view class="ai-cand-btn bl-press-fade" @tap="onAdoptCandidate(c)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">采用</view>
             </view>
             <view class="ai-cand-reason">{{ c.reason || '后端按历史账单聚合推断' }}</view>
             <view v-if="c.occurrenceCount !== undefined && c.occurrenceCount !== null" class="ai-cand-remark">
@@ -69,7 +69,7 @@
           <view v-if="aiCandidates.length === 0" class="ai-tip">未发现稳定周期支出</view>
         </scroll-view>
         <view class="modal-actions">
-          <view class="modal-btn cancel" @tap="closeAiModal">关闭</view>
+          <view class="modal-btn cancel bl-press-fade" @tap="closeAiModal" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">关闭</view>
         </view>
       </view>
     </view>
@@ -81,8 +81,8 @@
         <view class="modal-field">
           <text class="modal-label">类型</text>
           <view class="segment" :class="{ disabled: saving }">
-            <view class="segment-item" :class="{ active: form.type === 1 }" @tap="form.type = 1">支出</view>
-            <view class="segment-item" :class="{ active: form.type === 2 }" @tap="form.type = 2">收入</view>
+            <view class="segment-item bl-press-fade" :class="{ active: form.type === 1 }" @tap="form.type = 1" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">支出</view>
+            <view class="segment-item bl-press-fade" :class="{ active: form.type === 2 }" @tap="form.type = 2" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">收入</view>
           </view>
         </view>
         <view class="modal-field">
@@ -104,8 +104,8 @@
         <view class="modal-field">
           <text class="modal-label">周期</text>
           <view class="segment" :class="{ disabled: saving }">
-            <view class="segment-item" :class="{ active: form.periodType === 1 }" @tap="form.periodType = 1">每月</view>
-            <view class="segment-item" :class="{ active: form.periodType === 2 }" @tap="form.periodType = 2">每周</view>
+            <view class="segment-item bl-press-fade" :class="{ active: form.periodType === 1 }" @tap="form.periodType = 1" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">每月</view>
+            <view class="segment-item bl-press-fade" :class="{ active: form.periodType === 2 }" @tap="form.periodType = 2" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">每周</view>
           </view>
         </view>
         <view v-if="form.periodType === 1" class="modal-field">
@@ -123,8 +123,8 @@
           <input class="modal-input" v-model="form.remark" placeholder="选填" maxlength="255" />
         </view>
         <view class="modal-actions">
-          <view class="modal-btn cancel" :class="{ disabled: saving }" @tap="closeModal">取消</view>
-          <view class="modal-btn confirm" :class="{ disabled: saving }" @tap="onSave">{{ saving ? '保存中…' : '保存' }}</view>
+          <view class="modal-btn cancel bl-press-fade" :class="{ disabled: saving }" @tap="closeModal" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">取消</view>
+          <view class="modal-btn confirm bl-press-scale" role="button" tabindex="0" :aria-disabled="saving" aria-label="保存周期规则" :class="{ disabled: saving }" @tap="onSave" @keydown.enter.prevent="onSave" @keydown.space.prevent="onSave" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">{{ saving ? '保存中…' : '保存' }}</view>
         </view>
       </view>
     </view>
@@ -699,5 +699,43 @@ export default {
 .modal-btn.disabled {
   pointer-events: none;
   opacity: 0.6;
+}
+
+/* #ifdef H5 */
+/* 宽屏普通浏览器：周期规则限宽，宽屏两列卡片；生成/编辑/删除与 AI 发现弹层不变。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html:not(.bl-ios-standalone) .rc-page {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 24px;
+  }
+}
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1280px) {
+  html:not(.bl-ios-standalone) .list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    background: transparent;
+    border-radius: 0;
+  }
+  html:not(.bl-ios-standalone) .rule-item,
+  html:not(.bl-ios-standalone) .rule-item:last-child {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  html:not(.bl-ios-standalone) .add-bar {
+    width: calc(50% - 8px);
+  }
+}
+/* #endif */
+
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  /* PC 二级页字阶（2026-12-09） */
+
+.ledger-name { font-size: var(--pc-font-card-title); }
+.rule-title { font-size: var(--pc-font-body); }
+.rule-target, .rule-sort, .action-btn, .ai-cand-remark { font-size: var(--pc-font-caption); }
+.modal-btn, .segment-item { font-size: var(--pc-font-body); }
 }
 </style>

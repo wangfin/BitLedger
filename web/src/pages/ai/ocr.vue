@@ -3,11 +3,11 @@
     <!-- 无账本提示 -->
     <view v-if="!currentLedgerId" class="empty-tip">
       <text class="empty-text">请先在"我的-账本"中选择/创建账本</text>
-      <view class="save-btn" @tap="goLedger">去选账本</view>
+      <view class="save-btn bl-press-scale" @tap="goLedger" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">去选账本</view>
     </view>
 
     <!-- 态 1 · 选择图片 -->
-    <view v-else-if="stage === 'pick'" class="upload-card" @tap="onChooseImage">
+    <view v-else-if="stage === 'pick'" class="upload-card bl-press-fade" @tap="onChooseImage" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
       <text class="upload-icon">＋</text>
       <text class="upload-text">点击选择支付截图</text>
       <text class="upload-sub">支持支付宝 / 微信 / 银行等支付凭证</text>
@@ -22,7 +22,7 @@
     <!-- 态 3 · 预填确认表单 -->
     <view v-else class="form-wrap">
       <!-- 已选图片缩略图 -->
-      <view v-if="imgSrc" class="img-preview" @tap="onChooseImage">
+      <view v-if="imgSrc" class="img-preview bl-press-fade" @tap="onChooseImage" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
         <image class="img-preview-img" :src="imgSrc" mode="aspectFill"></image>
         <text class="img-preview-tip">点击重选图片</text>
       </view>
@@ -34,8 +34,8 @@
 
       <!-- 类型切换 -->
       <view class="type-toggle">
-        <view class="type-btn expense" :class="{ active: form.type === 1 }" @tap="onTypeTap(1)">支出</view>
-        <view class="type-btn income" :class="{ active: form.type === 2 }" @tap="onTypeTap(2)">收入</view>
+        <view class="type-btn expense bl-press-fade" :class="{ active: form.type === 1 }" @tap="onTypeTap(1)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">支出</view>
+        <view class="type-btn income bl-press-fade" :class="{ active: form.type === 2 }" @tap="onTypeTap(2)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">收入</view>
       </view>
 
       <!-- 金额 -->
@@ -60,9 +60,9 @@
           <view
             v-for="cat in topCategories"
             :key="cat.id"
-            class="cat-tab"
+            class="cat-tab bl-press-fade"
             :class="{ active: currentParentId === cat.id }"
-            @tap="onParentTap(cat)"
+            @tap="onParentTap(cat)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
           >
             <view class="cat-tab-icon">
               <category-icon :icon="cat.icon || ''" :name="cat.name" size="48rpx"/>
@@ -74,9 +74,9 @@
           <view
             v-for="cat in currentSubCategories"
             :key="cat.id"
-            class="cat-cell"
+            class="cat-cell bl-press-fade"
             :class="{ active: form.categoryId === cat.id }"
-            @tap="onCategoryTap(cat.id)"
+            @tap="onCategoryTap(cat.id)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
           >
             <view class="cat-cell-icon">
               <category-icon :icon="cat.icon || ''" :name="cat.name" size="48rpx"/>
@@ -88,9 +88,9 @@
           <view
             v-for="cat in selectableTopCategories"
             :key="cat.id"
-            class="cat-cell"
+            class="cat-cell bl-press-fade"
             :class="{ active: form.categoryId === cat.id }"
-            @tap="onCategoryTap(cat.id)"
+            @tap="onCategoryTap(cat.id)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
           >
             <view class="cat-cell-icon">
               <category-icon :icon="cat.icon || ''" :name="cat.name" size="48rpx"/>
@@ -123,7 +123,7 @@
       </view>
 
       <!-- 保存 -->
-      <view class="save-btn" @tap="onSave">
+      <view class="save-btn bl-press-scale" :class="{ 'bl-press-busy': saving }" role="button" tabindex="0" aria-label="保存账单" @tap="onSave" @keydown.enter.prevent="onSave" @keydown.space.prevent="onSave" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
         <text>保存账单</text>
       </view>
     </view>
@@ -653,4 +653,24 @@ export default {
 
 /* 分类图标 fallback */
 .cat-icon-fallback { font-size: 28rpx; font-weight: bold; }
+
+/* #ifdef H5 */
+/* 宽屏普通浏览器：识图表单按内容限宽居中；选图/识别/分类/时间/保存与请求不变。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html:not(.bl-ios-standalone) .ocr-page {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 24px;
+  }
+}
+/* #endif */
+
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  /* PC 二级页字阶（2026-12-09） */
+
+.upload-text, .section-title { font-size: var(--pc-font-card-title); }
+.empty-text, .recognizing-text, .field-label, .field-value, .field-input { font-size: var(--pc-font-body); }
+.upload-sub, .img-preview-tip, .cat-tab, .cat-cell, .ocr-result-bar { font-size: var(--pc-font-caption); }
+.type-btn { font-size: var(--pc-font-card-title); }
+}
 </style>

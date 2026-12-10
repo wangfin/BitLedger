@@ -131,9 +131,18 @@ export function serializeCredential(credential) {
 
 /**
  * 检查当前环境是否支持 WebAuthn（secureContext + PublicKeyCredential + platform authenticator + UV 能力）
+ *
+ * 内部可选参数 { probePlatform }：
+ * - probePlatform=true（默认）：保留 isUserVerifyingPlatformAuthenticatorAvailable 异步能力探测，
+ *   供登录/解锁等「能力探测仅作可选提示」的既有调用路径使用（探测永不 resolve 时只提示，不阻断主链路）。
+ * - probePlatform=false：只做 H5 基础 API 检查（window / secureContext / PublicKeyCredential /
+ *   navigator.credentials.create|get），跳过该 advisory 探测。跳过探测不代表系统身份验证成功：
+ *   注册/信任仍以 native create/get 成功 + 服务端 Yubico 验签通过为准，本模式不放宽任何后端校验。
+ * @param {Object} [opts]
+ * @param {boolean} [opts.probePlatform=true]
  * @returns {Promise<{ supported: boolean, reason: string }>}
  */
-export async function checkWebAuthnSupport() {
+export async function checkWebAuthnSupport({ probePlatform = true } = {}) {
   // #ifdef H5
   if (typeof window === 'undefined') {
     return { supported: false, reason: '非浏览器环境' }
@@ -143,6 +152,19 @@ export async function checkWebAuthnSupport() {
   }
   if (!window.PublicKeyCredential) {
     return { supported: false, reason: '浏览器不支持 WebAuthn' }
+  }
+  // 快速基础检查模式（注册/信任发起）：跳过 isUserVerifyingPlatformAuthenticatorAvailable 这一
+  // advisory 能力探测（部分浏览器该探测可能永不 resolve，但 navigator.credentials.create 本身可用）。
+  // 跳过探测不等于系统身份验证成功：最终信任仍由 native create/get 成功 + 服务端验签保证。
+  if (!probePlatform) {
+    if (
+      !navigator.credentials ||
+      typeof navigator.credentials.create !== 'function' ||
+      typeof navigator.credentials.get !== 'function'
+    ) {
+      return { supported: false, reason: '浏览器不支持设备验证 API' }
+    }
+    return { supported: true, reason: '' }
   }
   // 平台认证器（指纹/面容/PIN）能力异步探测：失败/无能力仅回退密码登录，不误称不安全
   if (typeof window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable === 'function') {

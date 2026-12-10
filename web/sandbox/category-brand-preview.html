@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BitLedger 分类购物品牌图标沙箱预览（2026-10-08）</title>
+<style>
+  body { font-family: "PingFang SC", "Microsoft YaHei", sans-serif; margin: 0; padding: 24px; background: #f5f6f8; color: #1f2937; }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  .note { font-size: 13px; color: #6b7280; max-width: 1000px; line-height: 1.6; margin: 0 0 20px; }
+  .grid { display: flex; flex-wrap: wrap; gap: 16px; max-width: 1200px; }
+  .cell, .errcase { background: #fff; border-radius: 12px; padding: 16px; width: 300px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+  .errcase { width: 560px; margin-top: 20px; }
+  .cap { font-size: 13px; color: #374151; margin-bottom: 12px; line-height: 1.5; }
+  .exp { font-size: 12px; color: #6b7280; margin-top: 10px; }
+  .ring { width: 80px; height: 80px; border-radius: 50%; background: #e8effa; display: flex; align-items: center; justify-content: center; }
+  .ci { width: 80px; height: 80px; border-radius: 50%; background: #e8effa; display: flex; align-items: center; justify-content: center; }
+  .ci-bare { background: transparent; }
+  .ci-brand-img { display: block; object-fit: contain; }
+  .ci-svg { width: 64px; height: 64px; }
+  .ci-fallback { font-size: 20px; color: #2563eb; font-weight: 700; }
+  .some-tone { border: 2px dashed #d1d5db; }
+  .fb { font-size: 20px; color: #2563eb; font-weight: 700; }
+  .btns { margin: 12px 0; display: flex; gap: 12px; }
+  button { padding: 6px 14px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; font-size: 13px; }
+  .report { white-space: pre-wrap; font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: #0f172a; color: #7dd3fc; padding: 12px; border-radius: 8px; max-height: 360px; overflow: auto; }
+  #report { margin-top: 20px; max-width: 1200px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="module">
+
+import { createApp } from "/node_modules/vue/dist/vue.esm-browser.js";
+
+import { normalizeStyle as _normalizeStyle } from "/node_modules/vue/dist/vue.esm-browser.js";
+import { normalizeClass as _normalizeClass } from "/node_modules/vue/dist/vue.esm-browser.js";
+import { openBlock as _openBlock } from "/node_modules/vue/dist/vue.esm-browser.js";
+import { createElementBlock as _createElementBlock } from "/node_modules/vue/dist/vue.esm-browser.js";
+import { createElementVNode as _createElementVNode } from "/node_modules/vue/dist/vue.esm-browser.js";
+import { resolveComponent as _resolveComponent } from "/node_modules/vue/dist/vue.esm-browser.js";
+import { withCtx as _withCtx } from "/node_modules/vue/dist/vue.esm-browser.js";
+import { createVNode as _createVNode } from "/node_modules/vue/dist/vue.esm-browser.js";
+import { toDisplayString as _toDisplayString } from "/node_modules/vue/dist/vue.esm-browser.js";
+import { createCommentVNode as _createCommentVNode } from "/node_modules/vue/dist/vue.esm-browser.js";
+
+// ===== 真实 CategoryIcon.vue（<script> 原文改写：export default → const）=====
+const BRAND_CATEGORY_ICONS = {
+  淘宝: '/static/icons/brands/taobao.jpg',
+  京东: '/static/icons/brands/jd.jpg',
+  拼多多: '/static/icons/brands/pinduoduo.jpg',
+}
+const BRAND_LEGACY_DEFAULT_ICON = 'gouwu'
+
+const __CategoryIconOptions = {
+  name: 'CategoryIcon',
+  props: {
+    icon: { type: String, default: '' },
+    name: { type: String, default: '' },
+    size: { type: String, default: '64rpx' },
+    tone: { type: String, default: '' },
+    bare: { type: Boolean, default: false },
+  },
+  data() {
+    return {
+      svgVisible: false,
+      imgError: false,
+    }
+  },
+  computed: {
+    brandSrc() {
+      if (this.imgError) return ''
+      // 仅自有 key 严格命中；constructor/toString/__proto__/hasOwnProperty 等原型键名不误命中
+      if (!Object.prototype.hasOwnProperty.call(BRAND_CATEGORY_ICONS, this.name)) return ''
+      const src = BRAND_CATEGORY_ICONS[this.name]
+      if (this.icon && this.icon !== BRAND_LEGACY_DEFAULT_ICON) return ''
+      return src
+    },
+    fallback() {
+      return (this.name || '').charAt(0) || '·'
+    }
+  },
+  watch: {
+    icon: {
+      immediate: true,
+      handler() {
+        this.imgError = false
+        this.refreshSvgVisible()
+      },
+    },
+    name() {
+      this.imgError = false
+    },
+  },
+  mounted() {
+    this.refreshSvgVisible()
+    // 临时复现脚手架：捕获每个实例初始 brandSrc（验证后移除）
+    window.__brandCapture = window.__brandCapture || []
+    window.__brandCapture.push({ name: this.name, icon: this.icon, src: this.brandSrc })
+  },
+  methods: {
+    onImgError() {
+      this.imgError = true
+    },
+    refreshSvgVisible() {
+      if (!this.icon || typeof document === 'undefined') {
+        this.svgVisible = !!this.icon
+        return
+      }
+      this.svgVisible = !!document.getElementById('icon-' + this.icon)
+    },
+  },
+}
+
+// ===== 真实 CategoryIcon.vue（<template> 编译 render，沙箱标签替换）=====
+// 注：沙箱仅替换 uni-app 标签为浏览器原生标签（view→div、image→img、text→span），
+//     逻辑与真实模板完全一致（brandSrc → img；否则 icon 存在且 svgVisible → svg；否则首字）。
+//     <image> 在 uni-app H5 运行时渲染为 <uni-image>/<img> 并加载 src、失败触发 error → onImgError 回退，语义一致。
+
+function render(_ctx, _cache, $props, $setup, $data, $options) {
+  return (_openBlock(), _createElementBlock("div", {
+    class: _normalizeClass(["ci", [_ctx.tone, _ctx.bare ? "ci-bare" : ""]])
+  }, [
+    (_ctx.brandSrc)
+      ? (_openBlock(), _createElementBlock("img", {
+          key: 0,
+          class: "ci-brand-img",
+          style: _normalizeStyle({ width: _ctx.size, height: _ctx.size }),
+          src: _ctx.brandSrc,
+          mode: "aspectFit",
+          onError: _cache[0] || (_cache[0] = (...args) => (_ctx.onImgError && _ctx.onImgError(...args)))
+        }, null, 44 /* STYLE, PROPS, NEED_HYDRATION */))
+      : (_ctx.icon && $data.svgVisible)
+        ? (_openBlock(), _createElementBlock("svg", {
+            key: 1,
+            class: "ci-svg",
+            style: _normalizeStyle({ width: _ctx.size, height: _ctx.size })
+          }, [
+            _createElementVNode("use", { href: "#icon-" + _ctx.icon }, null, 8 /* PROPS */, ["href"])
+          ], 4 /* STYLE */))
+        : (_openBlock(), _createElementBlock("span", { key: 2, class: "ci-fallback" }, _ctx.fallback, 1 /* TEXT */))
+  ], 8 /* PROPS */, ["class"]))
+}
+
+const CategoryIcon = Object.assign({}, __CategoryIconOptions, { render });
+
+// ===== 模拟 H5 内联 sprite（#__svgdefs 等价物），用于校验「SVG 存在→渲染 SVG / 缺失→首字」旧语义 =====
+// 与真实 app 一致：gouwu / gouwuxiaofei 为在用 symbol；gouwu-2 / my-custom 故意不注入以测缺失回退
+const defs = document.createElement('div')
+defs.innerHTML = '<svg style="display:none">'
+  + '<symbol id="icon-gouwu" viewBox="0 0 24 24"><path fill="#3b82f6" d="M3 3h18l-1 16H4z"/></symbol>'
+  + '<symbol id="icon-gouwuxiaofei" viewBox="0 0 24 24"><path fill="#22c55e" d="M5 8h14v12H5z"/></symbol>'
+  + '</svg>'
+document.body.appendChild(defs)
+
+// ===== Demo App（Options API，真实 CategoryIcon 组件）=====
+
+function __demoRender(_ctx, _cache) {
+  const _component_category_icon = _resolveComponent("category-icon")
+  return (_openBlock(), _createElementBlock("div", { class: "page" }, [
+    _createElementVNode("h1", null, "BitLedger 分类购物品牌图标（官方本地资源）· 真实组件渲染沙箱"),
+    _createElementVNode("p", { class: "note" }, "CategoryIcon.vue 真实编译组件 + 官方本地图片 /static/icons/brands/。仅 name 严格等于 淘宝/京东/拼多多 且 icon 为空或旧默认 gouwu 时显示官方品牌图；其余照原 SVG / 首字；不模糊匹配（淘宝购物/京东金融等不命中）；自定义 icon 保留；图片失败回退原 SVG / 首字；name/icon 变化恢复。沙箱将 view→div、image→img、text→span，非完整 uni-app 页面。"),
+    _createElementVNode("div", { class: "grid" }, [
+      _createElementVNode("div", { class: "cell", "data-test": "tb0" }, [
+        _createElementVNode("div", { class: "cap" }, "name=淘宝 icon=''（空 icon）"),
+        _createElementVNode("div", { class: "ring" }, [
+          _createVNode(_component_category_icon, { name: "淘宝", icon: "", size: "56px" }, null, 8 /* PROPS */, ["name", "icon", "size"])
+        ]),
+        _createElementVNode("div", { class: "exp" }, "期望：淘宝官方图")
+      ]),
+      _createElementVNode("div", { class: "cell", "data-test": "tb1" }, [
+        _createElementVNode("div", { class: "cap" }, "name=淘宝 icon='gouwu'（旧默认）"),
+        _createElementVNode("div", { class: "ring" }, [
+          _createVNode(_component_category_icon, { name: "淘宝", icon: "gouwu", size: "56px" }, null, 8 /* PROPS */, ["name", "icon", "size"])
+        ]),
+        _createElementVNode("div", { class: "exp" }, "期望：淘宝官方图")
+      ]),
+      _createElementVNode("div", { class: "cell", "data-test": "jd0" }, [
+        _createElementVNode("div", { class: "cap" }, "name=京东 icon=''（空 icon）"),
+        _createElementVNode("div", { class: "ring" }, [
+          _createVNode(_component_category_icon, { name: "京东", icon: "", size: "56px" }, null, 8 /* PROPS */, ["name", "icon", "size"])
+        ]),
+        _createElementVNode("div", { class: "exp" }, "期望：京东官方图")
+      ]),
+      _createElementVNode("div", { class: "cell", "data-test": "pdd0" }, [
+        _createElementVNode("div", { class: "cap" }, "name=拼多多 icon='gouwu'（旧默认）"),
+        _createElementVNode("div", { class: "ring" }, [
+          _createVNode(_component_category_icon, { name: "拼多多", icon: "gouwu", size: "56px" }, null, 8 /* PROPS */, ["name", "icon", "size"])
+        ]),
+        _createElementVNode("div", { class: "exp" }, "期望：拼多多官方图")
+      ]),
+      _createElementVNode("div", { class: "cell", "data-test": "custom" }, [
+        _createElementVNode("div", { class: "cap" }, "name=淘宝 icon='my-custom'（用户自定义）"),
+        _createElementVNode("div", { class: "ring" }, [
+          _createVNode(_component_category_icon, { name: "淘宝", icon: "my-custom", size: "56px" }, null, 8 /* PROPS */, ["name", "icon", "size"])
+        ]),
+        _createElementVNode("div", { class: "exp" }, "期望：不出品牌图（无 symbol → 首字 淘）")
+      ]),
+      _createElementVNode("div", { class: "cell", "data-test": "fuzzy1" }, [
+        _createElementVNode("div", { class: "cap" }, "name=淘宝购物 icon='gouwu'（模糊名）"),
+        _createElementVNode("div", { class: "ring" }, [
+          _createVNode(_component_category_icon, { name: "淘宝购物", icon: "gouwu", size: "56px" }, null, 8 /* PROPS */, ["name", "icon", "size"])
+        ]),
+        _createElementVNode("div", { class: "exp" }, "期望：不出品牌图（gouwu symbol 存在 → 原 SVG）")
+      ]),
+      _createElementVNode("div", { class: "cell", "data-test": "fuzzy2" }, [
+        _createElementVNode("div", { class: "cap" }, "name=京东金融 icon='gouwu'（模糊名）"),
+        _createElementVNode("div", { class: "ring" }, [
+          _createVNode(_component_category_icon, { name: "京东金融", icon: "gouwu", size: "56px" }, null, 8 /* PROPS */, ["name", "icon", "size"])
+        ]),
+        _createElementVNode("div", { class: "exp" }, "期望：不出品牌图（原 SVG）")
+      ]),
+      _createElementVNode("div", { class: "cell", "data-test": "generic1" }, [
+        _createElementVNode("div", { class: "cap" }, "name=购物消费 icon='gouwuxiaofei'（通用分类）"),
+        _createElementVNode("div", { class: "ring" }, [
+          _createVNode(_component_category_icon, { name: "购物消费", icon: "gouwuxiaofei", size: "56px" }, null, 8 /* PROPS */, ["name", "icon", "size"])
+        ]),
+        _createElementVNode("div", { class: "exp" }, "期望：原 SVG（gouwuxiaofei 2D 游戏风不变）")
+      ]),
+      _createElementVNode("div", { class: "cell", "data-test": "generic2" }, [
+        _createElementVNode("div", { class: "cap" }, "name=超市 icon='gouwu-2'（通用分类）"),
+        _createElementVNode("div", { class: "ring" }, [
+          _createVNode(_component_category_icon, { name: "超市", icon: "gouwu-2", size: "56px" }, null, 8 /* PROPS */, ["name", "icon", "size"])
+        ]),
+        _createElementVNode("div", { class: "exp" }, "期望：不出品牌图（无 gouwu-2 symbol → 首字 超）")
+      ]),
+      _createElementVNode("div", { class: "cell", "data-test": "generic3" }, [
+        _createElementVNode("div", { class: "cap" }, "name=网购 icon='gouwu'（通用分类，非品牌名）"),
+        _createElementVNode("div", { class: "ring" }, [
+          _createVNode(_component_category_icon, { name: "网购", icon: "gouwu", size: "56px" }, null, 8 /* PROPS */, ["name", "icon", "size"])
+        ]),
+        _createElementVNode("div", { class: "exp" }, "期望：不出品牌图（网购不在品牌映射，原 SVG）")
+      ]),
+      _createElementVNode("div", { class: "cell", "data-test": "stylecase" }, [
+        _createElementVNode("div", { class: "cap" }, "name=淘宝 icon='' size=32px bare tone=some-tone"),
+        _createElementVNode("div", { class: "ring" }, [
+          _createVNode(_component_category_icon, { name: "淘宝", icon: "", size: "32px", bare: true, tone: "some-tone" }, null, 8 /* PROPS */, ["name", "icon", "size", "bare", "tone"])
+        ]),
+        _createElementVNode("div", { class: "exp" }, "期望：品牌图 32px、外层含 ci-bare + some-tone")
+      ]),
+      _createElementVNode("div", { class: "cell", "data-test": "proto1" }, [
+        _createElementVNode("div", { class: "cap" }, "name='constructor' icon='gouwu'（原型键名，非品牌）"),
+        _createElementVNode("div", { class: "ring" }, [
+          _createVNode(_component_category_icon, { name: "constructor", icon: "gouwu", size: "56px" }, null, 8 /* PROPS */, ["name", "icon", "size"])
+        ]),
+        _createElementVNode("div", { class: "exp" }, "期望：不出品牌图（gouwu symbol 存在 → 原 SVG）")
+      ]),
+      _createElementVNode("div", { class: "cell", "data-test": "proto2" }, [
+        _createElementVNode("div", { class: "cap" }, "name='toString' icon=''（原型键名，非品牌）"),
+        _createElementVNode("div", { class: "ring" }, [
+          _createVNode(_component_category_icon, { name: "toString", icon: "", size: "56px" }, null, 8 /* PROPS */, ["name", "icon", "size"])
+        ]),
+        _createElementVNode("div", { class: "exp" }, "期望：不出品牌图（icon 空无 symbol → 首字 t）")
+      ]),
+      _createElementVNode("div", { class: "cell", "data-test": "proto3" }, [
+        _createElementVNode("div", { class: "cap" }, "name='__proto__' icon='gouwu'（原型键名，非品牌）"),
+        _createElementVNode("div", { class: "ring" }, [
+          _createVNode(_component_category_icon, { name: "__proto__", icon: "gouwu", size: "56px" }, null, 8 /* PROPS */, ["name", "icon", "size"])
+        ]),
+        _createElementVNode("div", { class: "exp" }, "期望：不出品牌图（原 SVG）")
+      ]),
+      _createElementVNode("div", { class: "cell", "data-test": "proto4" }, [
+        _createElementVNode("div", { class: "cap" }, "name='hasOwnProperty' icon=''（原型键名，非品牌）"),
+        _createElementVNode("div", { class: "ring" }, [
+          _createVNode(_component_category_icon, { name: "hasOwnProperty", icon: "", size: "56px" }, null, 8 /* PROPS */, ["name", "icon", "size"])
+        ]),
+        _createElementVNode("div", { class: "exp" }, "期望：不出品牌图（首字 h）")
+      ])
+    ]),
+    _createElementVNode("div", { class: "errcase" }, [
+      _createElementVNode("div", { class: "cap" }, "name=淘宝 icon='gouwu' → ① 模拟图片加载失败(onImgError) 回退原 SVG → ② 改 icon 触发 watch 恢复品牌图"),
+      _createElementVNode("div", { class: "ring" }, [
+        _createVNode(_component_category_icon, {
+          ref: "errCase",
+          name: _ctx.errName,
+          icon: _ctx.errIcon,
+          size: "56px"
+        }, null, 8 /* PROPS */, ["name", "icon", "size"])
+      ]),
+      _createElementVNode("div", { class: "btns" }, [
+        _createElementVNode("button", { onClick: _ctx.simulateError }, "① onImgError()", 8 /* PROPS */, ["onClick"]),
+        _createElementVNode("button", { onClick: _ctx.recover }, "② 改 icon='' 恢复", 8 /* PROPS */, ["onClick"])
+      ]),
+      _createElementVNode("pre", { class: "report", id: "errReport" }, _toDisplayString(_ctx.errReport), 1 /* TEXT */)
+    ]),
+    _createElementVNode("div", { class: "report", id: "report" }, "运行中...")
+  ]))
+}
+
+const App = {
+  data() {
+    return { errName: '淘宝', errIcon: 'gouwu', errReport: '' }
+  },
+  methods: {
+    simulateError() {
+      const vm = this.$refs.errCase
+      vm.onImgError()
+      const hasImg = !!vm.$el.querySelector('.ci-brand-img')
+      this.errReport = '[error] onImgError() 后 brandSrc=' + (vm.brandSrc || '(空)' /* 回退原 SVG/首字 */) + ' | 容器内品牌图=' + hasImg + '\n' + this.errReport
+    },
+    recover() {
+      this.errIcon = ''
+      this.$nextTick(() => {
+        const vm = this.$refs.errCase
+        const hasImg = !!vm.$el.querySelector('.ci-brand-img')
+        this.errReport = '[recover] 改 icon 后 brandSrc=' + (vm.brandSrc || '(空)') + ' | 容器内品牌图=' + hasImg + '\n' + this.errReport
+      })
+    },
+  },
+  render: __demoRender,
+};
+
+const app = createApp(App);
+app.component('category-icon', CategoryIcon);
+app.mount('#app');
+
+// ===== 断言：真实 DOM 渲染结果 =====
+(async () => {
+  const reportEl = document.getElementById('report')
+  const out = []
+  const check = (name, cond, extra) => out.push((cond ? 'PASS' : 'FAIL') + ' | ' + name + (extra !== undefined ? ' | ' + extra : ''))
+  // 诊断：品牌映射键与值是否正常（编码/作用域自检）
+  const dbg = document.createElement('div')
+  dbg.id = 'dbg'
+  dbg.textContent = 'tbKey=' + String(BRAND_CATEGORY_ICONS['淘宝']) + '|jdKey=' + String(BRAND_CATEGORY_ICONS['京东']) + '|pddKey=' + String(BRAND_CATEGORY_ICONS['拼多多'])
+  document.body.appendChild(dbg)
+  await Promise.race([
+    Promise.all(
+      [...document.querySelectorAll('.ci-brand-img')].map((img) =>
+        img.complete ? Promise.resolve() : new Promise((r) => { img.onload = r; img.onerror = r })
+      )
+    ),
+    new Promise((r) => setTimeout(r, 4000)),
+  ])
+
+  // 品牌精确命中 + 空 icon / 旧默认 gouwu
+  const brandCases = {
+    tb0: { name: '淘宝', file: 'taobao.jpg' },
+    tb1: { name: '淘宝', file: 'taobao.jpg' },
+    jd0: { name: '京东', file: 'jd.jpg' },
+    pdd0: { name: '拼多多', file: 'pinduoduo.jpg' },
+  }
+  for (const t of Object.keys(brandCases)) {
+    const cell = document.querySelector('[data-test="' + t + '"]')
+    const img = cell && cell.querySelector('.ci-brand-img')
+    check(t + ' 显示品牌图', !!img)
+    if (img) {
+      check(t + ' 图片非空 512x512', img.complete && img.naturalWidth === 512 && img.naturalHeight === 512, img.naturalWidth + 'x' + img.naturalHeight)
+      check(t + ' 本地路径 /static/icons/brands/' + brandCases[t].file, img.getAttribute('src').indexOf('/static/icons/brands/' + brandCases[t].file) !== -1, img.getAttribute('src'))
+      check(t + ' 无外部热链(http)', img.getAttribute('src').indexOf('http') === -1)
+    }
+  }
+
+  // 自定义非默认 icon / 模糊名 / 通用分类：不出品牌图
+  const noBrand = ['custom', 'fuzzy1', 'fuzzy2', 'generic1', 'generic2', 'generic3']
+  for (const t of noBrand) {
+    const cell = document.querySelector('[data-test="' + t + '"]')
+    check(t + ' 不出品牌图', !(cell && cell.querySelector('.ci-brand-img')))
+  }
+  // 自定义 icon：无 symbol → 首字（旧语义）
+  check('custom 首字回退 淘', !!(document.querySelector('[data-test="custom"] .ci-fallback') && document.querySelector('[data-test="custom"] .ci-fallback').textContent.trim() === '淘'), document.querySelector('[data-test="custom"] .ci-fallback') && document.querySelector('[data-test="custom"] .ci-fallback').textContent.trim())
+  // 模糊名 + gouwu：gouwu symbol 存在 → 原 SVG（不模糊匹配品牌）
+  for (const t of ['fuzzy1', 'fuzzy2']) {
+    check(t + ' 走原 SVG(#icon-gouwu)', !!(document.querySelector('[data-test="' + t + '"] svg use') && document.querySelector('[data-test="' + t + '"] svg use').getAttribute('href') === '#icon-gouwu'))
+  }
+  // 通用分类：购物消费（gouwuxiaofei）→ 原 SVG；超市（gouwu-2 无 symbol）→ 首字 超；网购（gouwu）→ 原 SVG
+  check('generic1 购物消费 原 SVG(#icon-gouwuxiaofei)', !!(document.querySelector('[data-test="generic1"] svg use') && document.querySelector('[data-test="generic1"] svg use').getAttribute('href') === '#icon-gouwuxiaofei'))
+  check('generic2 超市 首字 超', !!(document.querySelector('[data-test="generic2"] .ci-fallback') && document.querySelector('[data-test="generic2"] .ci-fallback').textContent.trim() === '超'))
+  check('generic3 网购 原 SVG(#icon-gouwu)', !!(document.querySelector('[data-test="generic3"] svg use') && document.querySelector('[data-test="generic3"] svg use').getAttribute('href') === '#icon-gouwu'))
+
+  // 原型键名（constructor/toString/__proto__/hasOwnProperty）：不得误命中品牌，须走原 SVG / 首字
+  for (const t of ['proto1', 'proto2', 'proto3', 'proto4']) {
+    check(t + ' 不出品牌图（原型键名不误命中）', !(document.querySelector('[data-test="' + t + '"]') && document.querySelector('[data-test="' + t + '"] .ci-brand-img')))
+  }
+  check('proto1 constructor 走原 SVG(#icon-gouwu)', !!(document.querySelector('[data-test="proto1"] svg use') && document.querySelector('[data-test="proto1"] svg use').getAttribute('href') === '#icon-gouwu'))
+  check('proto2 toString 首字 t', !!(document.querySelector('[data-test="proto2"] .ci-fallback') && document.querySelector('[data-test="proto2"] .ci-fallback').textContent.trim() === 't'))
+  check('proto3 __proto__ 走原 SVG(#icon-gouwu)', !!(document.querySelector('[data-test="proto3"] svg use') && document.querySelector('[data-test="proto3"] svg use').getAttribute('href') === '#icon-gouwu'))
+  check('proto4 hasOwnProperty 首字 h', !!(document.querySelector('[data-test="proto4"] .ci-fallback') && document.querySelector('[data-test="proto4"] .ci-fallback').textContent.trim() === 'h'))
+
+  // 原型键名（constructor/toString/__proto__/hasOwnProperty）：初始 computed brandSrc 必须为空（不得取原型继承值误命中）
+  const cap = window.__brandCapture || []
+  for (const n of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+    const f = cap.find((x) => x.name === n)
+    const v = f ? f.src : undefined
+    check('proto 初始 brandSrc 为空(' + n + ')', v === '' || v === undefined, 'src=' + String(v))
+  }
+  // 三品牌初始 brandSrc 仍为本地官方路径（防修复误伤）
+  for (const n of ['淘宝', '京东', '拼多多']) {
+    const f = cap.find((x) => x.name === n)
+    check('品牌初始 brandSrc 仍为本地路径(' + n + ')', !!(f && f.src && f.src.indexOf('/static/icons/brands/') !== -1), 'src=' + String(f && f.src))
+  }
+
+  // size / tone / bare 保持
+  const sc = document.querySelector('[data-test="stylecase"]')
+  const scImg = sc && sc.querySelector('.ci-brand-img')
+  check('stylecase 品牌图存在', !!scImg)
+  if (scImg) {
+    check('stylecase img 尺寸=32px', scImg.style.width === '32px' && scImg.style.height === '32px', scImg.style.width + 'x' + scImg.style.height)
+  }
+  const scCi = sc && sc.querySelector('.ci')
+  check('stylecase 外层 ci-bare', !!(scCi && scCi.classList.contains('ci-bare')))
+  check('stylecase 外层 tone=some-tone', !!(scCi && scCi.classList.contains('some-tone')))
+
+  // error → 回退原 SVG（gouwu symbol 存在）→ 改 name 恢复
+  const eb1 = document.querySelector('.errcase button:nth-child(1)')
+  const eb2 = document.querySelector('.errcase button:nth-child(2)')
+  eb1 && eb1.click()
+  await new Promise((r) => setTimeout(r, 120))
+  check('error 后回退原 SVG（品牌图消失、SVG 出现）', !document.querySelector('.errcase .ci-brand-img') && !!document.querySelector('.errcase svg use'), 'href=' + (document.querySelector('.errcase svg use') || {}).getAttribute && document.querySelector('.errcase svg use') && document.querySelector('.errcase svg use').getAttribute('href'))
+  eb2 && eb2.click()
+  await new Promise((r) => setTimeout(r, 150))
+  const errImg = document.querySelector('.errcase .ci-brand-img')
+  check('recover 后品牌图恢复', !!errImg && errImg.getAttribute('src').indexOf('/static/icons/brands/taobao.jpg') !== -1, errImg && errImg.getAttribute('src'))
+  const reportTxt = document.getElementById('errReport').textContent
+  check('error/recover 报告含 taobao.jpg 与回退记录', reportTxt.indexOf('/static/icons/brands/taobao.jpg') !== -1 && reportTxt.indexOf('[error]') !== -1)
+
+  reportEl.textContent = out.join('\n')
+  console.log(out.join('\n'))
+})();
+
+</script>
+</body>
+</html>

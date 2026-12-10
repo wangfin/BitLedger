@@ -2,48 +2,50 @@
   <view class="manage-page">
     <PageHeader title="数据卡片管理" />
 
-    <view class="summary-bar">
-      <text class="summary-text">已开启 <text class="summary-num">{{ enabledCount }}</text>/15</text>
-      <text v-if="saving" class="summary-saving">保存中…</text>
-    </view>
+    <view class="manage-body">
+      <view class="summary-bar">
+        <text class="summary-text">已开启 <text class="summary-num">{{ enabledCount }}</text>/15</text>
+        <text v-if="saving" class="summary-saving">保存中…</text>
+      </view>
 
-    <view class="card-list">
-      <view v-for="(card, index) in cards" :key="card.cardCode" class="card-row">
-        <view class="card-info">
-          <view class="card-icon">
-            <category-icon bare :icon="iconOf(card)" :name="iconNameOf(card)" size="36rpx"/>
-          </view>
-          <view class="card-text">
-            <view class="card-name-line">
-              <text class="card-name">{{ card.cardName }}</text>
-              <text v-if="card.comingSoon" class="coming-badge">即将上线</text>
+      <view class="card-list">
+        <view v-for="(card, index) in cards" :key="card.cardCode" class="card-row">
+          <view class="card-info">
+            <view class="card-icon">
+              <category-icon bare :icon="iconOf(card)" :name="iconNameOf(card)" size="36rpx"/>
             </view>
-            <text class="card-desc">{{ descOf(card) }}</text>
+            <view class="card-text">
+              <view class="card-name-line">
+                <text class="card-name">{{ card.cardName }}</text>
+                <text v-if="card.comingSoon" class="coming-badge">即将上线</text>
+              </view>
+              <text class="card-desc">{{ descOf(card) }}</text>
+            </view>
           </view>
-        </view>
-        <view class="card-actions">
-          <view
-            class="move-btn"
-            :class="{ 'move-btn-disabled': index === 0 }"
-            :aria-disabled="index === 0"
-            :aria-label="index === 0 ? '已是第一张，不可上移' : '上移'"
-            role="button"
-            @tap="onMove(index, -1)"
-          ><text class="move-btn-arrow">↑</text></view>
-          <view
-            class="move-btn"
-            :class="{ 'move-btn-disabled': index === cards.length - 1 }"
-            :aria-disabled="index === cards.length - 1"
-            :aria-label="index === cards.length - 1 ? '已是最后一张，不可下移' : '下移'"
-            role="button"
-            @tap="onMove(index, 1)"
-          ><text class="move-btn-arrow">↓</text></view>
-          <switch
-            :checked="card.enabled === 1"
-            :disabled="saving"
-            :color="switchColor"
-            @change="onSwitch(card, $event)"
-          />
+          <view class="card-actions">
+            <view
+              class="move-btn bl-press-fade"
+              :class="{ 'move-btn-disabled': index === 0 }"
+              :aria-disabled="index === 0"
+              :aria-label="index === 0 ? '已是第一张，不可上移' : '上移'"
+              role="button"
+              @tap="onMove(index, -1)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
+            ><text class="move-btn-arrow">↑</text></view>
+            <view
+              class="move-btn bl-press-fade"
+              :class="{ 'move-btn-disabled': index === cards.length - 1 }"
+              :aria-disabled="index === cards.length - 1"
+              :aria-label="index === cards.length - 1 ? '已是最后一张，不可下移' : '下移'"
+              role="button"
+              @tap="onMove(index, 1)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
+            ><text class="move-btn-arrow">↓</text></view>
+            <switch
+              :checked="card.enabled === 1"
+              :disabled="saving"
+              :color="switchColor"
+              @change="onSwitch(card, $event)"
+            />
+          </view>
         </view>
       </view>
     </view>
@@ -144,6 +146,8 @@ export default {
                 ? '近7日收支走势'
                 : card.cardCode === 'category_pie'
                   ? '本月分类支出占比'
+                  : card.cardCode === 'budget_warning'
+                    ? '本月总预算与分类预算预警'
                   : `${cat}类卡片`
     },
     async onMove(index, dir) {
@@ -248,6 +252,12 @@ function themePrimary(theme) {
   width: 36rpx;
   height: 36rpx;
 }
+/* D 主题圆底可见性（2026-12-10）：--color-primary-50 (#1A1A1F) 对卡片 surface (#15151A) 仅 1.05:1，
+   深色下改用主题内中间灰 --color-secondary-500 (#6E6E7A，≥3:1)；浅色主题不变 */
+[data-theme="D"] .card-icon,
+.theme-D .card-icon {
+  background: var(--color-secondary-500);
+}
 .card-text { flex: 1; min-width: 0; }
 .card-name-line { display: flex; align-items: center; }
 .card-name { font-size: 28rpx; font-weight: bold; color: var(--text-primary); }
@@ -284,5 +294,28 @@ function themePrimary(theme) {
   opacity: 0.35;
   color: var(--text-secondary);
   background: var(--color-secondary-100);
+}
+
+/* #ifdef H5 */
+/* 宽屏普通浏览器：卡片管理限宽居中；保留单列排序语义与开关保存逻辑。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html:not(.bl-ios-standalone) .manage-page {
+    padding-bottom: 40px;
+  }
+  /* 页头保持全宽锚点与默认页头一致，仅正文维持原 900px 内容宽度。 */
+  html:not(.bl-ios-standalone) .manage-body {
+    max-width: 900px;
+    margin: 0 auto;
+  }
+}
+/* #endif */
+
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  /* PC 二级页字阶（2026-12-09） */
+
+.summary-num { font-size: var(--pc-font-card-title); }
+.summary-text { font-size: var(--pc-font-secondary); }
+.summary-saving, .coming-badge, .card-desc { font-size: var(--pc-font-caption); }
+.move-btn { font-size: var(--pc-font-body); }
 }
 </style>

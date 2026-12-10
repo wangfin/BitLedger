@@ -17,10 +17,10 @@
       <view
         v-for="item in ledgerList"
         :key="item.id"
-        class="ledger-item"
+        class="ledger-item bl-press-fade"
         :class="{ active: item.id === currentLedgerId }"
         @tap="onSwitch(item)"
-        @longpress="onEdit(item)"
+        @longpress="onEdit(item)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
       >
         <view class="ledger-info">
           <view class="ledger-name">
@@ -32,14 +32,14 @@
         <view class="ledger-actions">
           <text v-if="item.status === 1" class="ledger-status">已停用</text>
           <text class="ledger-sort">排序：{{ item.sort }}</text>
-          <text class="ledger-edit" @tap.stop="onEdit(item)">编辑</text>
-          <text class="ledger-delete" @tap.stop="onDelete(item)">删除</text>
+          <text class="ledger-edit bl-press-fade" @tap.stop="onEdit(item)" v-bl-press-text>编辑</text>
+          <text class="ledger-delete bl-press-fade" @tap.stop="onDelete(item)" v-bl-press-text>删除</text>
         </view>
       </view>
     </view>
 
     <!-- 新建账本按钮 -->
-    <view class="add-btn" @tap="onAdd">
+    <view class="add-btn bl-press-scale" role="button" tabindex="0" aria-label="新建账本" @tap="onAdd" @keydown.enter.prevent="onAdd" @keydown.space.prevent="onAdd" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
       <text>新建账本</text>
     </view>
 
@@ -67,8 +67,8 @@
           </view>
         </view>
         <view class="modal-actions">
-          <view class="modal-btn cancel" :class="{ disabled: saving }" @tap="closeModal">取消</view>
-          <view class="modal-btn confirm" :class="{ disabled: saving }" @tap="onSave">{{ saving ? '保存中…' : '保存' }}</view>
+          <view class="modal-btn cancel bl-press-fade" :class="{ disabled: saving }" @tap="closeModal" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">取消</view>
+          <view class="modal-btn confirm bl-press-scale" role="button" tabindex="0" :aria-disabled="saving" aria-label="保存账本" :class="{ disabled: saving }" @tap="onSave" @keydown.enter.prevent="onSave" @keydown.space.prevent="onSave" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">{{ saving ? '保存中…' : '保存' }}</view>
         </view>
       </view>
     </view>
@@ -89,6 +89,7 @@ export default {
       showModal: false,
       isEdit: false,
       editId: null,
+      originalSort: null,
       form: {
         name: '',
         remark: '',
@@ -99,7 +100,7 @@ export default {
   },
   computed: {
     ledgerList() {
-      return this.ledgerStore.ledgerList
+      return this.ledgerStore.sortedLedgerList
     },
     currentLedgerId() {
       return this.ledgerStore.currentLedgerId
@@ -123,12 +124,25 @@ export default {
       }
     },
     onSwitch(item) {
+      // 已停用账本：仅提示，不切换不返回
+      if (item.status === 1) {
+        uni.showToast({ title: '账本已停用，无法切换', icon: 'none' })
+        return
+      }
       this.ledgerStore.switchLedger(item.id)
+      // 切换成功后立即返回来源页；无上一页栈时回退到账单 tab
+      const pages = getCurrentPages()
+      if (pages.length > 1) {
+        uni.navigateBack()
+      } else {
+        uni.switchTab({ url: '/pages/bill/index' })
+      }
     },
     onAdd() {
       if (this.saving) return
       this.isEdit = false
       this.editId = null
+      this.originalSort = null
       this.form = { name: '', remark: '', sort: '', status: 0 }
       this.showModal = true
     },
@@ -136,6 +150,7 @@ export default {
       if (this.saving) return
       this.isEdit = true
       this.editId = item.id
+      this.originalSort = item.sort
       this.form = {
         name: item.name || '',
         remark: item.remark || '',
@@ -162,19 +177,37 @@ export default {
         uni.showToast({ title: '账本名称长度不能超过 32 个字符', icon: 'none' })
         return
       }
-      const payload = {
-        name,
-        remark: this.form.remark,
-        sort: this.form.sort !== '' ? Number(this.form.sort) : 0,
-        status: this.form.status,
+      const nextSort = this.form.sort !== '' ? Number(this.form.sort) : 0
+      if (!Number.isFinite(nextSort)) {
+        uni.showToast({ title: '排序必须是有效数字', icon: 'none' })
+        return
       }
       this.saving = true
       try {
         if (this.isEdit) {
+          // 未改 sort 不带 sort；确需改 sort 时带打开编辑时快照 expectedSort，避免覆盖另端新顺序
+          const payload = { name, remark: this.form.remark, status: this.form.status }
+          const hasOriginalSort = this.originalSort !== null
+            && this.originalSort !== undefined
+            && this.originalSort !== ''
+            && Number.isFinite(Number(this.originalSort))
+          const originalText = this.originalSort === null || this.originalSort === undefined
+            ? ''
+            : String(this.originalSort)
+          const sortTouched = String(this.form.sort) !== originalText
+          if (!hasOriginalSort) {
+            if (sortTouched) {
+              uni.showToast({ title: '账本排序数据不完整，请刷新后重试', icon: 'none' })
+              return
+            }
+          } else if (Number(this.originalSort) !== nextSort) {
+            payload.sort = nextSort
+            payload.expectedSort = Number(this.originalSort)
+          }
           await updateLedger({ id: this.editId, ...payload })
           uni.showToast({ title: '保存成功', icon: 'success' })
         } else {
-          await createLedger(payload)
+          await createLedger({ name, remark: this.form.remark, sort: nextSort, status: this.form.status })
           uni.showToast({ title: '创建成功', icon: 'success' })
         }
         this.showModal = false
@@ -447,5 +480,44 @@ export default {
 .modal-btn.confirm.disabled {
   background: var(--color-primary-300);
   color: var(--text-inverse);
+}
+
+/* #ifdef H5 */
+/* 宽屏普通浏览器：列表限宽；宽屏两列卡片，操作按钮/长按/弹层与删除校验不变。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html:not(.bl-ios-standalone) .ledger-page {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 24px;
+  }
+}
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1280px) {
+  html:not(.bl-ios-standalone) .list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    background: transparent;
+    border-radius: 0;
+  }
+  html:not(.bl-ios-standalone) .ledger-item,
+  html:not(.bl-ios-standalone) .ledger-item:last-child {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  html:not(.bl-ios-standalone) .add-btn {
+    width: calc(50% - 8px);
+  }
+}
+/* #endif */
+
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  /* PC 二级页字阶（2026-12-09） */
+
+.header-title { font-size: var(--pc-font-emphasis); }
+.header-sub { font-size: var(--pc-font-caption); }
+.ledger-name { font-size: var(--pc-font-card-title); }
+.badge, .ledger-remark, .ledger-sort, .ledger-status, .ledger-edit, .ledger-delete { font-size: var(--pc-font-caption); }
+.modal-btn { font-size: var(--pc-font-body); }
 }
 </style>

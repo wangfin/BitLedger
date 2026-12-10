@@ -1,7 +1,7 @@
 <template>
   <view class="wallet-page">
     <!-- 账本栏 + 资产总览入口 -->
-    <view class="asset-entry" @tap="goAsset">
+    <view class="asset-entry bl-press-fade" @tap="goAsset" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
       <text class="asset-entry-label">资产总览</text>
       <text class="asset-entry-arrow">›</text>
     </view>
@@ -24,11 +24,13 @@
       <view
         v-for="item in wallets"
         :key="item.id"
-        class="wallet-item"
+        class="wallet-item bl-press-fade"
         @tap="onEdit(item)"
-        @longpress="onDelete(item)"
+        @longpress="onDelete(item)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
       >
-        <view class="wallet-icon"><text v-if="item.icon" :class="iconClass(item.icon)"></text><text v-else>·</text></view>
+        <view class="wallet-icon">
+          <wallet-icon :type="item.type" :icon="item.icon" :name="item.name" size="36rpx" />
+        </view>
         <view class="wallet-info">
           <view class="wallet-name">
             <text>{{ item.name }}</text>
@@ -41,7 +43,7 @@
     </view>
 
     <!-- 新增按钮 -->
-    <view class="add-btn" @tap="onAdd">
+    <view class="add-btn bl-press-scale" role="button" tabindex="0" aria-label="新增钱包" @tap="onAdd" @keydown.enter.prevent="onAdd" @keydown.space.prevent="onAdd" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
       <text>新增钱包</text>
     </view>
 
@@ -64,8 +66,8 @@
           <input class="modal-input" type="digit" v-model="form.balance" placeholder="0.00" />
         </view>
         <view class="modal-actions">
-          <view class="modal-btn cancel" :class="{ disabled: saving }" @tap="closeModal">取消</view>
-          <view class="modal-btn confirm" :class="{ disabled: saving }" @tap="onSave">{{ saving ? '保存中…' : '保存' }}</view>
+          <view class="modal-btn cancel bl-press-fade" :class="{ disabled: saving }" @tap="closeModal" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">取消</view>
+          <view class="modal-btn confirm bl-press-scale" role="button" tabindex="0" :aria-disabled="saving" aria-label="保存钱包" :class="{ disabled: saving }" @tap="onSave" @keydown.enter.prevent="onSave" @keydown.space.prevent="onSave" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">{{ saving ? '保存中…' : '保存' }}</view>
         </view>
       </view>
     </view>
@@ -75,14 +77,15 @@
 <script>
 import { useLedgerStore } from '@/store/ledger'
 import { handleError } from '@/utils/error'
-import { formatYuan, iconClass } from '@/utils/format'
+import { formatYuan } from '@/utils/format'
 import { getTypeName } from '@/utils/walletType'
 import { getWalletList, getWallet, createWallet, updateWallet, deleteWallet } from '@/api/wallet'
 import WalletTypePicker from '@/components/WalletTypePicker.vue'
+import WalletIcon from '@/components/WalletIcon.vue'
 
 export default {
   name: 'WalletList',
-  components: { WalletTypePicker },
+  components: { WalletTypePicker, WalletIcon },
   data() {
     return {
       loading: false,
@@ -113,6 +116,8 @@ export default {
     this.loadData()
   },
   methods: {
+    formatYuan,
+    getTypeName,
     async loadData() {
       this.loading = true
       try {
@@ -279,10 +284,15 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 36rpx;
-  color: var(--color-primary-500);
   margin-right: 20rpx;
   flex-shrink: 0;
+}
+
+/* D 主题圆底可见性（2026-12-10）：--color-primary-50 (#1A1A1F) 对卡片 surface (#15151A) 仅 1.05:1，
+   深色下改用主题内中间灰 --color-secondary-500 (#6E6E7A，≥3:1)；浅色主题不变 */
+[data-theme="D"] .wallet-icon,
+.theme-D .wallet-icon {
+  background: var(--color-secondary-500);
 }
 
 .wallet-info {
@@ -431,5 +441,43 @@ export default {
 .modal-btn.confirm.disabled {
   background: var(--color-primary-300);
   color: var(--text-inverse);
+}
+
+/* #ifdef H5 */
+/* 宽屏普通浏览器：列表限宽；宽屏两列卡片，编辑/删除/长按与余额展示不变。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html:not(.bl-ios-standalone) .wallet-page {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 24px;
+  }
+}
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1280px) {
+  html:not(.bl-ios-standalone) .list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    background: transparent;
+    border-radius: 0;
+  }
+  html:not(.bl-ios-standalone) .wallet-item,
+  html:not(.bl-ios-standalone) .wallet-item:last-child {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  html:not(.bl-ios-standalone) .add-btn {
+    width: calc(50% - 8px);
+  }
+}
+/* #endif */
+
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  /* PC 二级页字阶（2026-12-09） */
+
+.ledger-name { font-size: var(--pc-font-card-title); }
+.wallet-name { font-size: var(--pc-font-body); }
+.wallet-type, .wallet-status { font-size: var(--pc-font-caption); }
+.modal-btn { font-size: var(--pc-font-body); }
 }
 </style>

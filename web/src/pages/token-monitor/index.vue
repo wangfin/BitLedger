@@ -141,20 +141,20 @@
               <view
                 v-for="seg in usageSegments"
                 :key="seg.value"
-                class="tm-seg-item"
+                class="tm-seg-item bl-press-fade"
                 :class="{ 'tm-seg-active': usagePeriod === seg.value }"
                 role="button"
-                @tap="setUsagePeriod(seg.value)"
+                @tap="setUsagePeriod(seg.value)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
               >{{ seg.label }}</view>
             </view>
             <view class="tm-segmented tm-seg-sub">
               <view
                 v-for="sub in usageSubSegments"
                 :key="sub.value"
-                class="tm-seg-item"
+                class="tm-seg-item bl-press-fade"
                 :class="{ 'tm-seg-active': usageKind === sub.value }"
                 role="button"
-                @tap="setUsageKind(sub.value)"
+                @tap="setUsageKind(sub.value)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
               >{{ sub.label }}</view>
             </view>
 
@@ -1067,5 +1067,41 @@ function formatAbsolute(v) {
   color: var(--text-tertiary);
   display: block;
   margin-top: 6rpx;
+}
+
+/* #ifdef H5 */
+/* 宽屏普通浏览器：站内页按桌面宽度分列（总览/额度/用量），避免卡片横拉与重叠；
+   不改数据来源、刷新/权限/错误态与请求。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html:not(.bl-ios-standalone) .tm-page {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 24px 24px 40px;
+  }
+  html:not(.bl-ios-standalone) .tm-section {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: flex-start;
+  }
+  html:not(.bl-ios-standalone) .tm-section > .tm-section-title {
+    flex: 0 0 100%;
+    margin: 0;
+  }
+  html:not(.bl-ios-standalone) .tm-section > .tm-card {
+    flex: 1 1 420px;
+    margin-bottom: 0;
+  }
+}
+/* #endif */
+
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  /* PC 二级页字阶（2026-12-09） */
+
+.tm-section-title, .tm-card-title, .tm-cell-value, .tm-state-title { font-size: var(--pc-font-card-title); }
+.tm-provider-name, .tm-device-name { font-size: var(--pc-font-body); }
+.tm-state-text, .tm-empty-tip, .tm-window-label, .tm-usage-name { font-size: var(--pc-font-secondary); }
+.tm-retry-btn { font-size: var(--pc-font-body); }
+.tm-cell-label, .tm-cell-sub, .tm-update-text, .tm-refresh-btn, .tm-stale-chip, .tm-provider-plan, .tm-status-chip, .tm-window-pct, .tm-window-abs, .tm-window-reset, .tm-chart-label, .tm-chart-legend, .tm-chart-day, .tm-seg-item, .tm-usage-tool, .tm-usage-val, .tm-usage-cost, .tm-device-platform, .tm-device-os, .tm-device-row-label, .tm-device-row-val, .tm-device-updated { font-size: var(--pc-font-caption); }
 }
 </style>

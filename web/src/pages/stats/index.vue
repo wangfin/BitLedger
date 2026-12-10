@@ -1,19 +1,17 @@
 <template>
   <view class="stats-page">
-    <!-- 顶部：当前账本 → 点击切换 -->
-    <view class="ledger-bar" @tap="goSwitchLedger">
-      <text class="ledger-name">{{ currentLedger ? currentLedger.name : '请选择账本' }}</text>
-      <text class="ledger-arrow">›</text>
-    </view>
+    <desktop-tab-nav active="stats" />
+    <!-- 顶部：查看范围；默认跟随当前账本，多账本待真实范围查询接入后开放 -->
+    <desktop-ledger-picker mode="scope" label="查看范围" :scope-enabled="true" @scope-change="onScopeChanged" @change="onLedgerChanged" />
 
     <!-- 时间范围切换：日/周/月/年，支持左右翻页 -->
     <view class="range-tabs">
       <view
         v-for="tab in periodTabs"
         :key="tab.value"
-        class="range-tab"
+        class="range-tab bl-press-fade"
         :class="{ active: periodType === tab.value }"
-        @tap="onPeriodChange(tab.value)"
+        @tap="onPeriodChange(tab.value)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
       >
         {{ tab.label }}
       </view>
@@ -21,16 +19,22 @@
 
     <!-- 周期导航：翻页 + 回当前 -->
     <view class="period-nav">
-      <view class="period-btn" @tap="shiftPeriod(-1)">‹</view>
-      <view class="period-label" @tap="resetToCurrent">
+      <view class="period-btn bl-press-fade" @tap="shiftPeriod(-1)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">‹</view>
+      <picker v-if="periodType === 'month'" ref="monthPicker" class="stats-month-picker" mode="date" fields="month" :value="periodMonthValue" @change="onMonthPick">
+        <view class="period-label period-label-pc" role="button" tabindex="0" aria-label="选择年份和月份" @keydown.enter.prevent="openMonthPicker" @keydown.space.prevent="openMonthPicker">
+          <text class="period-text">{{ periodText }}</text>
+        </view>
+      </picker>
+      <view class="period-label period-label-mobile bl-press-fade" @tap="resetToCurrent" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
         <text class="period-text">{{ periodText }}</text>
         <text v-if="!isCurrentPeriod" class="period-back">回到当前</text>
       </view>
-      <view class="period-btn" @tap="shiftPeriod(1)">›</view>
+      <view class="period-btn bl-press-fade" @tap="shiftPeriod(1)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">›</view>
+      <view v-if="periodType === 'month'" class="period-current bl-press-fade" :class="{ 'is-current': isCurrentPeriod }" role="button" tabindex="0" @tap="resetToCurrent" @keydown.enter.prevent="resetToCurrent" @keydown.space.prevent="resetToCurrent" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">回到本月</view>
     </view>
 
-    <!-- 预算入口 -->
-      <view class="budget-entry" @tap="goBudget">
+    <!-- 预算入口：仅当前账本语义 -->
+      <view v-if="!isScopeView" class="budget-entry bl-press-fade" @tap="goBudget" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
         <text class="budget-entry-label">预算管理</text>
         <text class="budget-entry-arrow">›</text>
       </view>
@@ -40,71 +44,92 @@
       <text>加载中...</text>
     </view>
 
-    <block v-else>
+    <view v-else-if="scopeBlocked" class="card scope-notice">
+      <text class="scope-notice-title">{{ scopeNoticeTitle }}</text>
+      <text class="scope-notice-desc">{{ scopeNoticeDesc }}</text>
+      <text
+        v-if="scopeError"
+        class="scope-notice-action"
+        role="button"
+        tabindex="0"
+        @tap="loadData"
+        @keydown.enter.prevent="loadData"
+        @keydown.space.prevent="loadData"
+      >重试</text>
+    </view>
+
+    <view v-else class="stats-cards" :class="{ 'stats-cards-month': interactiveTrend, 'stats-cards-scope': isScopeView }">
+      <view v-if="isScopeView" class="scope-caption">
+        查看 {{ scopeLedgerCount }} 个账本 · 只读范围；单本口径，不做跨本加总
+      </view>
       <!-- 汇总卡片 -->
       <view class="card summary-card">
-        <view class="summary-item">
-          <text class="summary-label">收入</text>
-          <text class="summary-value income">+{{ formatYuan(summary.totalIncome) }}</text>
-        </view>
-        <view class="summary-item">
-          <text class="summary-label">支出</text>
-          <text class="summary-value expense">-{{ formatYuan(summary.totalExpense) }}</text>
-        </view>
-        <view class="summary-item">
-          <text class="summary-label">结余</text>
-          <text class="summary-value">{{ formatYuan(summary.balance) }}</text>
-        </view>
+        <view v-if="scopeAmountsUnavailable" class="scope-unavailable">混合币种或币种未确认，暂不合计</view>
+        <template v-else>
+          <view class="summary-item">
+            <text class="summary-label">收入</text>
+            <text class="summary-value income money-in">+{{ formatYuan(summary.totalIncome) }}</text>
+          </view>
+          <view class="summary-item">
+            <text class="summary-label">支出</text>
+            <text class="summary-value expense money-out">-{{ formatYuan(summary.totalExpense) }}</text>
+          </view>
+          <view class="summary-item">
+            <text class="summary-label">结余</text>
+            <text class="summary-value" :class="[Number(summary.balance) < 0 ? 'money-out' : 'money-neutral', { negative: Number(summary.balance) < 0 }]">{{ formatYuan(summary.balance) }}</text>
+          </view>
+        </template>
       </view>
 
       <!-- 日均收支卡片 -->
-      <view class="card daily-card">
+      <view v-if="!desktopStats" class="card daily-card">
         <view class="card-title">日均收支</view>
-        <view class="daily-row">
+        <view v-if="scopeAmountsUnavailable" class="scope-unavailable">混合币种或币种未确认，暂不显示日均</view>
+        <view v-else class="daily-row">
           <view class="daily-item">
             <text class="daily-label">日均支出</text>
-            <text class="daily-value expense">¥{{ formatYuan(dailyAverage.avgExpense) }}</text>
+            <text class="daily-value expense money-out">¥{{ formatYuan(dailyAverage.avgExpense) }}</text>
           </view>
           <view class="daily-item">
             <text class="daily-label">日均收入</text>
-            <text class="daily-value income">¥{{ formatYuan(dailyAverage.avgIncome) }}</text>
+            <text class="daily-value income money-in">¥{{ formatYuan(dailyAverage.avgIncome) }}</text>
           </view>
         </view>
       </view>
 
-      <!-- 资产概览卡片 -->
-      <view class="card">
+      <!-- 资产概览卡片：仅当前账本语义，范围模式不引入统计期末值 -->
+      <view v-if="!desktopStats && !isScopeView" class="card asset-overview-card">
         <view class="card-header">
           <text class="card-title">资产概览</text>
         </view>
         <view class="asset-wrap">
           <!-- 左：环形图（总资产中资产净额/负债占比） -->
           <view class="donut">
-            <view class="donut-ring" :style="assetDonutStyle">
+            <view class="donut-ring asset-donut-ring" :style="assetDonutStyle">
               <view class="donut-center">
                 <text class="donut-center-label">净资产</text>
-                <text class="donut-center-value">{{ formatYuan(assetSummary.netAsset) }}</text>
+                <text class="donut-center-value" :class="[Number(assetSummary.netAsset) < 0 ? 'money-out' : 'money-neutral', { negative: Number(assetSummary.netAsset) < 0 }]">{{ formatYuan(assetSummary.netAsset) }}</text>
               </view>
             </view>
           </view>
           <!-- 右：资产明细 -->
           <view class="asset-list">
             <view class="asset-item">
-              <view class="asset-color asset"></view>
+              <view class="asset-color asset money-neutral"></view>
               <text class="asset-name">总资产</text>
-              <text class="asset-amount">{{ formatYuan(assetSummary.totalAsset) }}</text>
+              <text class="asset-amount money-neutral">{{ formatYuan(assetSummary.totalAsset) }}</text>
             </view>
             <view class="asset-item">
-              <view class="asset-color debt"></view>
+              <view class="asset-color debt money-out"></view>
               <text class="asset-name">负资产</text>
-              <text class="asset-amount expense">{{ formatYuan(assetSummary.totalDebt) }}</text>
+              <text class="asset-amount expense money-out">{{ formatYuan(assetSummary.totalDebt) }}</text>
             </view>
           </view>
         </view>
       </view>
 
-      <!-- AI 查账入口 -->
-      <view class="card ai-card">
+      <!-- AI 查账入口：仅当前账本语义 -->
+      <view v-if="!isScopeView" class="card ai-card">
         <view class="card-title">AI 查账</view>
         <view class="ai-input-row">
           <input
@@ -115,12 +140,12 @@
             @confirm="doAiQuery"
           />
           <view
-            class="ai-btn"
+            class="ai-btn bl-press-fade"
             :class="{ disabled: aiQueryLoading }"
             role="button"
             :aria-disabled="aiQueryLoading"
             :aria-label="aiQueryLoading ? 'AI正在查询，不可重复提交' : '提交AI查账问题'"
-            @tap="doAiQuery"
+            @tap="doAiQuery" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
           >{{ aiQueryLoading ? '查询中...' : '查询' }}</view>
         </view>
         <view v-if="aiQueryLoading" class="ai-tip">AI 正在理解您的提问...</view>
@@ -143,17 +168,17 @@
         </block>
       </view>
 
-      <!-- AI 月度报告入口 -->
-      <view class="card ai-card">
-        <view class="card-header">
+      <!-- AI 月度报告入口：仅当前账本语义 -->
+      <view v-if="!isScopeView" class="card ai-card ai-report-card">
+        <view v-if="!desktopStats" class="card-header">
           <text class="card-title">AI 月度报告</text>
           <view
-            class="ai-report-btn"
+            class="ai-report-btn bl-press-fade"
             :class="{ disabled: aiReportLoading }"
             role="button"
             :aria-disabled="aiReportLoading"
             :aria-label="aiReportLoading ? 'AI正在生成报告，不可重复操作' : '生成AI月度报告'"
-            @tap="doAiReport"
+            @tap="doAiReport" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
           >{{ aiReportLoading ? '生成中...' : '生成报告' }}</view>
         </view>
         <view v-if="aiReportLoading" class="ai-tip">AI 正在分析本月收支...</view>
@@ -204,11 +229,11 @@
         </block>
       </view>
 
-      <!-- 多账本场景入口 -->
-      <view class="card ai-card">
+      <!-- 多账本场景入口：仅当前账本语义（范围模式已有统一查看范围） -->
+      <view v-if="!isScopeView" class="card ai-card scene-card">
         <view class="card-header">
           <text class="card-title">多账本场景</text>
-          <view class="ai-report-btn" role="button" aria-label="打开多账本组合分析" @tap="openScene">组合分析</view>
+          <view class="ai-report-btn bl-press-fade" role="button" aria-label="打开多账本组合分析" @tap="openScene" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">组合分析</view>
         </view>
         <view v-if="sceneResult" class="scene-result">
           <view class="scene-summary">
@@ -231,9 +256,9 @@
               <view
                 v-for="l in ledgerStore.ledgerList"
                 :key="l.id"
-                class="scene-chip"
+                class="scene-chip bl-press-fade"
                 :class="{ active: sceneLedgerIds.indexOf(l.id) > -1 }"
-                @tap="onSceneLedgerTap(l.id)"
+                @tap="onSceneLedgerTap(l.id)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
               >
                 {{ l.name }}
               </view>
@@ -261,23 +286,26 @@
           </view>
           <view v-if="sceneLoading" class="scene-tip">AI 正在分析...</view>
           <view class="scene-actions">
-            <view class="scene-btn cancel" role="button" :aria-disabled="sceneLoading" aria-label="取消组合分析" @tap="showSceneModal = false">取消</view>
+            <view class="scene-btn cancel bl-press-fade" role="button" :aria-disabled="sceneLoading" aria-label="取消组合分析" @tap="showSceneModal = false" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">取消</view>
             <view
-              class="scene-btn confirm"
+              class="scene-btn confirm bl-press-fade"
               :class="{ disabled: sceneLoading }"
               role="button"
               :aria-disabled="sceneLoading"
               :aria-label="sceneLoading ? 'AI正在生成报告，不可重复操作' : '生成组合分析报告'"
-              @tap="doSceneReport"
+              @tap="doSceneReport" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
             >{{ sceneLoading ? '生成中...' : '生成报告' }}</view>
           </view>
         </view>
       </view>
 
       <!-- 趋势卡片 -->
-      <view class="card">
+      <view class="card trend-card">
         <view class="card-title">收支趋势</view>
-        <view v-if="trendList.length === 0" class="no-data">暂无统计数据</view>
+        <view v-if="scopeAmountsUnavailable" class="scope-unavailable">混合币种或币种未确认，暂不显示趋势</view>
+        <view v-else-if="trendList.length === 0" class="no-data">暂无统计数据</view>
+        <StatsMonthTrend v-else-if="interactiveTrend" :key="`${scopeMode}:${scopeIds.join(',')}:${currentLedgerId}:${periodMonthValue}`" :rows="trendList" :month="periodMonthValue"
+          :formatter="formatYuan" :net-formatter="signedDayBalance" />
         <view v-else class="trend-list">
           <view v-for="item in trendList" :key="item.period" class="trend-item">
             <text class="trend-period">{{ item.period }}</text>
@@ -291,7 +319,7 @@
                 <view class="trend-bar-track">
                   <view
                     class="trend-bar"
-                    :class="bar.kind === 'expense' ? 'expense' : 'income'"
+                    :class="bar.kind === 'expense' ? 'expense money-out' : 'income money-in'"
                     :style="{ width: bar.width + '%' }"
                   ></view>
                 </view>
@@ -302,28 +330,89 @@
         </view>
       </view>
 
+      <view v-if="desktopStats" class="desktop-metrics-strip">
+        <view class="desktop-metrics-group daily-metrics">
+          <text class="desktop-metrics-title">日均收支</text>
+          <view v-if="scopeAmountsUnavailable" class="scope-unavailable">混合币种或币种未确认，暂不显示日均</view>
+          <view v-else class="desktop-metrics-values">
+            <view class="desktop-metric">
+              <text class="desktop-metric-label">日均支出</text>
+              <text class="desktop-metric-value expense money-out">¥{{ formatYuan(dailyAverage.avgExpense) }}</text>
+            </view>
+            <view class="desktop-metric">
+              <text class="desktop-metric-label">日均收入</text>
+              <text class="desktop-metric-value income money-in">¥{{ formatYuan(dailyAverage.avgIncome) }}</text>
+            </view>
+          </view>
+        </view>
+        <view v-if="!isScopeView" class="desktop-metrics-group asset-metrics">
+          <text class="desktop-metrics-title">资产概览 · 当前账本</text>
+          <view class="desktop-metrics-values">
+            <view class="desktop-metric net-asset-metric">
+              <text class="desktop-metric-label">净资产</text>
+              <text class="desktop-metric-value" :class="[Number(assetSummary.netAsset) < 0 ? 'money-out' : 'money-neutral', { 'is-negative': Number(assetSummary.netAsset) < 0 }]">{{ formatYuan(assetSummary.netAsset) }}</text>
+            </view>
+            <view class="desktop-metric">
+              <text class="desktop-metric-label">总资产</text>
+              <text class="desktop-metric-value money-neutral">{{ formatYuan(assetSummary.totalAsset) }}</text>
+            </view>
+            <view class="desktop-metric">
+              <text class="desktop-metric-label">负债</text>
+              <text class="desktop-metric-value expense money-out">{{ formatYuan(assetSummary.totalDebt) }}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+
       <!-- 分类占比卡片 -->
-      <view class="card">
-        <view class="card-header">
+      <view class="card category-card">
+        <view v-if="!desktopStats" class="card-header">
           <text class="card-title">分类占比</text>
           <view class="cat-tabs">
             <view
               v-for="t in catTabs"
               :key="t.value"
-              class="cat-tab"
+              class="cat-tab bl-press-fade"
               :class="{ active: catType === t.value }"
-              @tap="onCatTypeChange(t.value)"
+              @tap="onCatTypeChange(t.value)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
             >
               {{ t.label }}
             </view>
           </view>
         </view>
-        <view v-if="categoryList.length === 0" class="no-data">暂无统计数据</view>
+        <view v-if="scopeAmountsUnavailable" class="scope-unavailable">混合币种或币种未确认，暂不显示分类占比</view>
+        <view v-else-if="categoryList.length === 0" class="no-data">暂无统计数据</view>
+        <StatsCategoryDonut
+          v-else-if="desktopStats"
+          class="category-donut-desktop"
+          :items="categoryList"
+          :metadata="categoryMetadata"
+          :metadata-loading="categoryMetadataLoading"
+          :metadata-error="categoryMetadataError"
+          @retry-metadata="loadCategoryMetadata(activeCategoryLedgerIds(), true)"
+          :format-yuan="formatYuan"
+          :kind="catType === 2 ? 'income' : 'expense'"
+          :context-key="`${scopeKey(activeRequest())}|${periodType}|${periodStart ? periodStart.getTime() : ''}|${catType}`"
+        >
+          <template #title><text class="card-title">分类占比</text></template>
+          <template #kind-control>
+            <view v-if="desktopStats" class="kind-tabs" role="group" aria-label="分类收支">
+              <button
+                v-for="t in catTabs"
+                :key="t.value"
+                type="button"
+                class="kind-tab"
+                :aria-pressed="catType === t.value"
+                @click="onCatTypeChange(t.value)"
+              >{{ t.label }}</button>
+            </view>
+          </template>
+        </StatsCategoryDonut>
         <view v-else class="cat-wrap">
           <!-- 左：环形图 -->
           <view class="donut">
-            <view class="donut-ring" :style="donutStyle">
-              <view class="donut-center">
+              <view class="donut-ring" :style="donutStyle">
+                <view class="donut-center">
                 <text class="donut-center-label">合计</text>
                 <text class="donut-center-value">{{ formatYuan(categoryTotalAmount) }}</text>
               </view>
@@ -335,7 +424,7 @@
               <view class="cat-color" :style="{ background: chartColor(index) }"></view>
               <view class="cat-info">
                 <view class="cat-top">
-                  <text class="cat-name">{{ item.categoryName }}</text>
+                    <text class="cat-name">{{ categoryDisplayName(item) }}</text>
                   <text class="cat-amount">{{ formatYuan(item.totalAmount) }}</text>
                 </view>
                 <view class="cat-bar-row">
@@ -354,22 +443,23 @@
       </view>
 
       <!-- 标签占比卡片 -->
-      <view class="card">
+      <view class="card tag-card">
         <view class="card-header">
           <text class="card-title">标签占比</text>
           <view class="cat-tabs">
             <view
               v-for="t in tagTabs"
               :key="t.value"
-              class="cat-tab"
+              class="cat-tab bl-press-fade"
               :class="{ active: tagType === t.value }"
-              @tap="onTagTypeChange(t.value)"
+              @tap="onTagTypeChange(t.value)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
             >
               {{ t.label }}
             </view>
           </view>
         </view>
-        <view v-if="tagList.length === 0" class="no-data">暂无统计数据</view>
+        <view v-if="scopeAmountsUnavailable" class="scope-unavailable">混合币种或币种未确认，暂不显示标签占比</view>
+        <view v-else-if="tagList.length === 0" class="no-data">暂无统计数据</view>
         <view v-else class="cat-wrap">
           <!-- 左：环形图 -->
           <view class="donut">
@@ -406,10 +496,10 @@
       </view>
 
       <!-- 本月预算卡片（仅月份周期展示） -->
-      <view v-if="periodType === 'month'" class="card">
+      <view v-if="!isScopeView && periodType === 'month'" class="card budget-card">
         <view class="card-header">
           <text class="card-title">本月预算</text>
-          <view class="budget-more-btn" @tap="goBudget">管理 ›</view>
+          <view class="budget-more-btn bl-press-fade" @tap="goBudget" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">管理 ›</view>
         </view>
         <view v-if="budgetLoading" class="no-data">加载中...</view>
         <block v-else-if="budgetMonth && budgetAmount > 0">
@@ -427,7 +517,7 @@
         </block>
         <view v-else class="no-data">本月未设置预算</view>
       </view>
-    </block>
+    </view>
   </view>
 </template>
 
@@ -436,10 +526,17 @@ import { useLedgerStore } from '@/store/ledger'
 import { useThemeStore } from '@/store/theme'
 import { handleError } from '@/utils/error'
 import { formatYuan, formatDate } from '@/utils/format'
-import { getCategorySummary, getStatsTrend, getStatsSummary, getTagSummary, getDailyAverage } from '@/api/stats'
+import { getCategorySummary, getStatsTrend, getStatsSummary, getTagSummary, getDailyAverage, getStatsScope } from '@/api/stats'
+import { getCategoryPage } from '@/api/category'
 import { getAssetSummary } from '@/api/wallet'
 import { getBudgetMonth } from '@/api/budget'
 import { queryBills, monthlyReport, sceneReport } from '@/api/ai'
+import { useLedgerScopeStore, SCOPE_CURRENT, SCOPE_ALL, SCOPE_IDS } from '@/store/ledgerScope'
+import { getSessionGeneration } from '@/utils/authToken'
+import DesktopTabNav from '@/components/DesktopTabNav.vue'
+import DesktopLedgerPicker from '@/components/DesktopLedgerPicker.vue'
+import StatsMonthTrend from '@/components/StatsMonthTrend.vue'
+import StatsCategoryDonut from '@/components/StatsCategoryDonut.vue'
 
 // 环形图色板（区分色固定，首色随主题主色，按分类顺序循环取色）
 const CHART_COLORS_BASE = ['#ff4d4f', '#07c160', '#ff9f43', '#9b59b6', '#00b5ad', '#e91e63', '#607d8b']
@@ -455,6 +552,7 @@ function themePrimary(theme) {
 
 export default {
   name: 'StatsIndex',
+  components: { DesktopTabNav, DesktopLedgerPicker, StatsMonthTrend, StatsCategoryDonut },
   data() {
     return {
       periodTabs: [
@@ -479,7 +577,13 @@ export default {
       loading: false,
       summary: { totalExpense: 0, totalIncome: 0, balance: 0 },
       trendList: [],
+      desktopStats: false,
       categoryList: [],
+      categoryMetadata: [],
+      categoryMetadataLoading: false,
+      categoryMetadataError: false,
+      categoryMetadataScopeKey: '',
+      categoryMetadataRequestKey: '',
       tagList: [],
       // 日均收支
       dailyAverage: { avgExpense: 0, avgIncome: 0 },
@@ -507,8 +611,21 @@ export default {
       loadSeq: 0, // 整页加载序号（loading 状态守卫）：仅最新一次 loadData 可关闭 loading
       dataSeq: 0, // 整页统计（汇总/趋势/日均/资产）应用序号：快速切周期/翻页/切账本时旧响应不得覆盖新状态
       categorySeq: 0, // 分类占比刷新序号：与整页/标签互不干扰，单独刷新分类不影响其他组
+      categoryMetadataSeq: 0,
       tagSeq: 0, // 标签占比刷新序号：与整页/分类互不干扰，单独刷新标签不影响其他组
       budgetSeq: 0, // 预算加载序号：旧预算响应/结束态不得覆盖新预算状态
+      // 查看范围（固定/ALL 只读；current 仍走旧单本接口与预算/AI/资产概览）
+      scopeMode: SCOPE_CURRENT,
+      scopeIds: [],
+      scopeLedgers: [],
+      scopeAmountsAvailable: true,
+      scopeEmpty: false,
+      scopeInvalid: false,
+      scopeError: false,
+      scopeCategoryExpense: [],
+      scopeCategoryIncome: [],
+      scopeTagExpense: [],
+      scopeTagIncome: [],
     }
   },
   computed: {
@@ -517,6 +634,33 @@ export default {
     },
     currentLedgerId() {
       return this.ledgerStore.currentLedgerId
+    },
+    isScopeView() {
+      return this.scopeMode !== SCOPE_CURRENT
+    },
+    scopeBlocked() {
+      return this.isScopeView && (this.scopeError || this.scopeInvalid || this.scopeEmpty)
+    },
+    scopeAmountsUnavailable() {
+      return this.isScopeView && !this.scopeAmountsAvailable
+    },
+    interactiveTrend() {
+      return this.desktopStats && this.periodType === 'month'
+    },
+    scopeLedgerCount() {
+      return this.scopeLedgers.length
+    },
+    scopeNoticeTitle() {
+      if (this.scopeError) return '统计加载失败'
+      if (this.scopeInvalid) return '账本范围无效'
+      if (this.scopeEmpty) return '全部账本暂无可用账本'
+      return ''
+    },
+    scopeNoticeDesc() {
+      if (this.scopeError) return '请检查网络后重试；未展示旧范围或旧周期的数据。'
+      if (this.scopeInvalid) return '所选账本已停用、删除或不属于当前账号，请重新选择查看范围。'
+      if (this.scopeEmpty) return '当前账号没有启用账本，未展示正常账本零合计。'
+      return ''
     },
     // 当前自然周期起点（随今天移动）
     naturalStart() {
@@ -541,11 +685,15 @@ export default {
       }
       return `${s.getFullYear()}年`
     },
+    periodMonthValue() {
+      const s = this.periodStart
+      return s ? `${s.getFullYear()}-${String(s.getMonth() + 1).padStart(2, '0')}` : ''
+    },
     // 环形图 totalAmount 合计
     categoryTotalAmount() {
       return this.categoryList.reduce((sum, item) => sum + (Number(item.totalAmount) || 0), 0)
     },
-    // conic-gradient 背景
+    // 移动端沿用原有分类环图；桌面分类图由 StatsCategoryDonut 负责。
     donutStyle() {
       const list = this.categoryList
       if (list.length === 0) return {}
@@ -556,7 +704,6 @@ export default {
         acc += pct
         return `${this.chartColor(index)} ${start}% ${acc}%`
       })
-      // 兜底最后一段补足 100%
       if (acc < 100) {
         const last = segments.length - 1
         segments[last] = segments[last].replace(/\d+(\.\d+)?%$/, '100%')
@@ -569,9 +716,8 @@ export default {
       const debt = Number(this.assetSummary.totalDebt) || 0
       if (total <= 0) return {}
       const netPct = Math.max(0, Math.min(100, ((total - debt) / total) * 100))
-      const debtPct = 100 - netPct
       return {
-        background: `conic-gradient(#07c160 0% ${netPct}%, #ff4d4f ${netPct}% ${netPct + debtPct}%)`,
+        '--asset-net-pct': `${netPct}%`,
       }
     },
     // 本月整账本预算金额（无整账本预算时汇总各分类预算）
@@ -620,23 +766,317 @@ export default {
   created() {
     this.ledgerStore = useLedgerStore()
     this.themeStore = useThemeStore()
+    this.scopeStore = useLedgerScopeStore()
+    this.syncActiveScope()
     // 初始化周期锚点（日周期锚点即自然日：当天零点，而非月初）
     this.periodStart = this.naturalStart
+    this.syncDesktopStats()
   },
   onShow() {
+    this.syncDesktopStats()
     // 进入页面时若锚点失效（跨天/跨月等），重置到当前自然周期
     if (!this.periodStart || this.periodStart.getTime() !== this.naturalStart.getTime()) {
       this.periodStart = this.naturalStart
     }
     this.loadData()
   },
+  onResize() {
+    this.onResizeStats()
+  },
+  mounted() {
+    // H5 视口宽度、指针能力或显示模式变化时沿用 DesktopTabNav 的准入条件。
+    // #ifdef H5
+    this._statsModeQueries = []
+    this._statsModeChange = () => this.onResizeStats()
+    window.addEventListener('resize', this._statsModeChange)
+    ;[
+      '(display-mode: browser)', '(display-mode: standalone)', '(display-mode: minimal-ui)',
+      '(display-mode: fullscreen)', '(display-mode: window-controls-overlay)',
+      '(hover: hover) and (pointer: fine)',
+    ].forEach((query) => {
+      try {
+        const mql = window.matchMedia(query)
+        if (mql.addEventListener) mql.addEventListener('change', this._statsModeChange)
+        else if (mql.addListener) mql.addListener(this._statsModeChange)
+        this._statsModeQueries.push(mql)
+      } catch (e) { /* unsupported mode safely remains outside the desktop feature */ }
+    })
+    // #endif
+  },
+  beforeUnmount() {
+    // #ifdef H5
+    window.removeEventListener('resize', this._statsModeChange)
+    ;(this._statsModeQueries || []).forEach((mql) => {
+      if (mql.removeEventListener) mql.removeEventListener('change', this._statsModeChange)
+      else if (mql.removeListener) mql.removeListener(this._statsModeChange)
+    })
+    this._statsModeQueries = []
+    // #endif
+  },
   methods: {
     formatYuan, // 将 import 的 formatYuan 注册为组件方法，模板 _ctx.formatYuan 可命中
+    isDesktopStatsViewport() {
+      if (typeof window === 'undefined' || typeof document === 'undefined'
+          || (window.navigator && window.navigator.standalone === true)) return false
+      const matches = (query) => {
+        try { return !!(window.matchMedia && window.matchMedia(query).matches) } catch (e) { return false }
+      }
+      if (!matches('(display-mode: browser)')) return false
+      if (matches('(display-mode: standalone)')
+          || matches('(display-mode: minimal-ui)')
+          || matches('(display-mode: fullscreen)')
+          || matches('(display-mode: window-controls-overlay)')) return false
+      return matches('(hover: hover) and (pointer: fine)') && window.innerWidth >= 1100
+    },
+    syncDesktopStats() {
+      const next = this.isDesktopStatsViewport()
+      this.desktopStats = next
+    },
+    onResizeStats() {
+      const before = this.desktopStats
+      this.desktopStats = this.isDesktopStatsViewport()
+      if (before !== this.desktopStats) {
+        if (this.periodType === 'month') this.loadData()
+        else if (!this.desktopStats) this.resetCategoryMetadata()
+      }
+    },
+    dayBalance(item) {
+      const toCents = (value) => {
+        if (value === null || value === undefined || value === '' || !Number.isFinite(Number(value))) return null
+        const match = String(value).match(/^(-?)(\d+)(?:\.(\d{1,2}))?$/)
+        if (!match) return null
+        const cents = Number(match[2]) * 100 + Number((match[3] || '').padEnd(2, '0') || '0')
+        if (!Number.isSafeInteger(cents)) return null
+        return match[1] ? -cents : cents
+      }
+      const income = toCents(item.incomeAmount)
+      const expense = toCents(item.expenseAmount)
+      if (income === null || expense === null) return null
+      const result = income - expense
+      if (!Number.isSafeInteger(result)) return null
+      return result / 100
+    },
+    signedDayBalance(item) {
+      const balance = this.dayBalance(item)
+      if (balance === null) return '不可计算'
+      return `${balance > 0 ? '+' : balance < 0 ? '−' : ''}${this.formatYuan(Math.abs(balance))}`
+    },
+    categoryDisplayName(item) {
+      return item && item.categoryName ? item.categoryName : '未分类'
+    },
+    syncActiveScope() {
+      this.scopeStore.ensureSession()
+      this.scopeMode = this.scopeStore.mode
+      this.scopeIds = this.scopeStore.fixedIds
+    },
+    activeRequest() {
+      if (this.scopeMode === SCOPE_ALL) return { mode: SCOPE_ALL, ids: [] }
+      if (this.scopeMode === SCOPE_IDS) return { mode: SCOPE_IDS, ids: this.scopeIds.map(String) }
+      return {
+        mode: SCOPE_CURRENT,
+        ids: this.currentLedgerId === null || this.currentLedgerId === undefined
+          ? []
+          : [String(this.currentLedgerId)],
+      }
+    },
+    scopeKey(request) {
+      if (request.mode === SCOPE_ALL) return 'ALL'
+      if (request.mode === SCOPE_IDS) return 'SELECTED:' + request.ids.slice().sort().join(',')
+      return 'CURRENT:' + (request.ids[0] || '')
+    },
+    activeCategoryLedgerIds() {
+      if (this.isScopeView) return (this.scopeLedgers || []).map(ledger => String(ledger.id))
+      return this.currentLedgerId === null || this.currentLedgerId === undefined
+        ? []
+        : [String(this.currentLedgerId)]
+    },
+    async loadCategoryMetadata(ledgerIds, force = false) {
+      const ids = [...new Set((ledgerIds || []).map(String))].sort()
+      const generation = getSessionGeneration()
+      const scope = this.scopeKey(this.activeRequest())
+      const scopeContext = `${generation}|${scope}`
+      if (!this.desktopStats || !ids.length) {
+        this.resetCategoryMetadata()
+        return
+      }
+      if (this.categoryMetadataScopeKey !== scopeContext) this.resetCategoryMetadata()
+      this.categoryMetadataScopeKey = scopeContext
+      const requestKey = `${scopeContext}|${ids.join(',')}`
+      if (!force && requestKey === this.categoryMetadataRequestKey) return
+      const seq = ++this.categoryMetadataSeq
+      const current = () => seq === this.categoryMetadataSeq
+        && generation === getSessionGeneration()
+        && this.desktopStats
+        && scopeContext === `${getSessionGeneration()}|${this.scopeKey(this.activeRequest())}`
+        && ids.join(',') === this.activeCategoryLedgerIds().slice().sort().join(',')
+      this.categoryMetadataRequestKey = requestKey
+      this.categoryMetadata = []
+      this.categoryMetadataLoading = true
+      this.categoryMetadataError = false
+      try {
+        const metadata = []
+        for (const ledgerId of ids) {
+          const page = await getCategoryPage({ pageNo: 1, pageSize: -1, ledgerId })
+          if (!current()) return
+          if (!page || !Array.isArray(page.list)) throw new Error('分类层级数据无效')
+          for (const row of page.list) {
+            const validId = value => (typeof value === 'string' && value.trim() !== '')
+              || (typeof value === 'number' && Number.isSafeInteger(value))
+            if (!row || typeof row !== 'object'
+                || !Object.prototype.hasOwnProperty.call(row, 'ledgerId')
+                || !validId(row.ledgerId)
+                || ![ledgerId, '0'].includes(String(row.ledgerId))
+                || !validId(row.id)
+                || !Object.prototype.hasOwnProperty.call(row, 'parentId')
+                || (row.parentId !== null && !validId(row.parentId))
+                || typeof row.name !== 'string'
+                || row.name.trim() === ''
+                || ![1, 2, '1', '2'].includes(row.type)) {
+              throw new Error('分类层级记录无效')
+            }
+          }
+          metadata.push(...page.list)
+        }
+        if (!current()) return
+        this.categoryMetadata = metadata
+      } catch (err) {
+        if (!current()) return
+        this.categoryMetadata = []
+        this.categoryMetadataError = true
+      } finally {
+        if (current()) {
+          this.categoryMetadataLoading = false
+        }
+      }
+    },
+    resetCategoryMetadata() {
+      this.categoryMetadataSeq++
+      this.categoryMetadata = []
+      this.categoryMetadataLoading = false
+      this.categoryMetadataError = false
+      this.categoryMetadataScopeKey = ''
+      this.categoryMetadataRequestKey = ''
+    },
+    scopeRequestBody(request) {
+      if (request.mode === SCOPE_ALL) return { scope: 'ALL' }
+      if (request.mode === SCOPE_IDS) return { scope: 'SELECTED', ledgerIds: request.ids.map(String) }
+      return null
+    },
+    sameIdSet(a, b) {
+      const left = (a || []).map(String)
+      const right = (b || []).map(String)
+      if (left.length !== right.length) return false
+      const set = new Set(left)
+      if (set.size !== left.length) return false
+      return right.every((id) => set.has(id))
+    },
+    onScopeChanged() {
+      this.syncActiveScope()
+      this.scopeLedgers = []
+      this.scopeEmpty = false
+      this.scopeInvalid = false
+      this.scopeError = false
+      this.scopeAmountsAvailable = true
+      this.loadData()
+    },
+    onLedgerChanged() {
+      this.loadData()
+    },
+    async loadScope() {
+      const seq = ++this.dataSeq
+      // 切换范围/周期后，作废在途的单本分类、标签、预算与整页请求
+      this.categorySeq++
+      this.tagSeq++
+      this.budgetSeq++
+      const request = this.activeRequest()
+      const { start, end } = this.timeRange()
+      const granularity = this.granularity()
+      const key = `${this.scopeKey(request)}|${start}|${end}|${granularity}`
+      const gen = getSessionGeneration()
+      this.scopeError = false
+      this.scopeInvalid = false
+      this.scopeEmpty = false
+      try {
+        const body = this.scopeRequestBody(request)
+        body.billTimeStart = start
+        body.billTimeEnd = end
+        body.granularity = granularity
+        const data = (await getStatsScope(body)) || {}
+        if (seq !== this.dataSeq
+            || key !== `${this.scopeKey(this.activeRequest())}|${this.timeRange().start}|${this.timeRange().end}|${this.granularity()}`
+            || gen !== getSessionGeneration()) return
+        if (!Array.isArray(data.ledgerIds) || !Array.isArray(data.ledgers) || typeof data.amountsAvailable !== 'boolean') {
+          throw new Error('统计范围数据无效')
+        }
+        if (request.mode === SCOPE_IDS && !this.sameIdSet(data.ledgerIds, request.ids)) {
+          this.scopeInvalid = true
+          this.scopeLedgers = []
+          this.categoryList = []
+          this.tagList = []
+          return
+        }
+        const ids = (data.ledgerIds || []).map(String)
+        if (request.mode === SCOPE_ALL && ids.length === 0) {
+          this.scopeEmpty = true
+          this.scopeLedgers = []
+          this.categoryList = []
+          this.tagList = []
+          return
+        }
+        this.scopeLedgers = data.ledgers || []
+        this.scopeAmountsAvailable = data.amountsAvailable !== false
+        if (!this.scopeAmountsAvailable) {
+          // 不做前端二次归算，也不显示 0/空图假象
+          this.summary = { totalExpense: null, totalIncome: null, balance: null }
+          this.trendList = []
+          this.dailyAverage = { avgExpense: null, avgIncome: null }
+          this.scopeCategoryExpense = []
+          this.scopeCategoryIncome = []
+          this.scopeTagExpense = []
+          this.scopeTagIncome = []
+          this.categoryList = []
+          this.tagList = []
+          return
+        }
+        this.summary = data.summary || { totalExpense: 0, totalIncome: 0, balance: 0 }
+        this.trendList = data.trend || []
+        this.dailyAverage = data.dailyAverage || { avgExpense: 0, avgIncome: 0 }
+        this.scopeCategoryExpense = data.categoryExpense || []
+        this.scopeCategoryIncome = data.categoryIncome || []
+        this.scopeTagExpense = data.tagExpense || []
+        this.scopeTagIncome = data.tagIncome || []
+        this.categoryList = this.catType === 1 ? this.scopeCategoryExpense : this.scopeCategoryIncome
+        this.tagList = this.tagType === 1 ? this.scopeTagExpense : this.scopeTagIncome
+        this.loadCategoryMetadata(ids)
+      } catch (err) {
+        if (seq !== this.dataSeq
+            || key !== `${this.scopeKey(this.activeRequest())}|${this.timeRange().start}|${this.timeRange().end}|${this.granularity()}`
+            || gen !== getSessionGeneration()) return
+        if (Number(err && err.code) === 1002000005) {
+          this.scopeInvalid = true
+        } else {
+          this.scopeError = true
+          handleError(err)
+        }
+        this.scopeLedgers = []
+        this.categoryList = []
+        this.tagList = []
+      }
+    },
     // 加载账本并拉取全部统计数据
     async loadData() {
       const seq = ++this.loadSeq
+      this.syncActiveScope()
+      const metadataScope = `${getSessionGeneration()}|${this.scopeKey(this.activeRequest())}`
+      if (!this.desktopStats || (this.categoryMetadataScopeKey && this.categoryMetadataScopeKey !== metadataScope)) {
+        this.resetCategoryMetadata()
+      }
       this.loading = true
       try {
+        if (this.isScopeView) {
+          await this.loadScope()
+          return
+        }
         if (!this.currentLedgerId) {
           await this.ledgerStore.loadLedgerList()
         }
@@ -655,6 +1095,11 @@ export default {
     },
     // 并行拉取汇总、趋势、分类/标签占比、日均、资产
     async loadAll() {
+      if (this.isScopeView) return this.loadScope()
+      this.scopeAmountsAvailable = true
+      this.scopeError = false
+      this.scopeInvalid = false
+      this.scopeEmpty = false
       const seq = ++this.dataSeq
       // 周期切换/翻页/切账本/重新进入：统一使在途的分类、标签、预算请求失效（整体刷新自带全新数据，
       // 旧分组响应不得再回写）；同时记录本次发起时的分组序号，若期间分类/标签被独立刷新，
@@ -681,6 +1126,7 @@ export default {
         if (this.categorySeq === categorySeqAtStart) {
           this.categoryList = category || []
         }
+        this.loadCategoryMetadata([String(this.currentLedgerId)])
         if (this.tagSeq === tagSeqAtStart) {
           this.tagList = tag || []
         }
@@ -751,10 +1197,39 @@ export default {
       }
       this.loadAll()
     },
+    onMonthPick(e) {
+      const raw = e && e.detail && e.detail.value
+      const match = typeof raw === 'string' && raw.match(/^(\d{4})-(\d{1,2})$/)
+      if (!match) return
+      const year = Number(match[1])
+      const month = Number(match[2])
+      if (month < 1 || month > 12 || year < 1) return
+      if (this.periodStart && this.periodStart.getFullYear() === year && this.periodStart.getMonth() + 1 === month) return
+      this.periodStart = new Date(year, month - 1, 1)
+      this.loadAll()
+    },
+    openMonthPicker(e) {
+      // #ifdef H5
+      const target = e && e.currentTarget
+      const host = target && typeof target.closest === 'function' && target.closest('uni-picker')
+      if (host && typeof host.click === 'function') {
+        host.click()
+        return
+      }
+      const picker = this.$refs.monthPicker
+      const root = picker && (picker.$el || picker)
+      if (root && typeof root.click === 'function') root.click()
+      // #endif
+    },
     // 分类类型 tab 切换
     onCatTypeChange(value) {
       if (this.catType === value) return
       this.catType = value
+      if (this.isScopeView) {
+        // 范围模式：同一 /stats/scope 已返回收支两组，本地切换，不再请求
+        this.categoryList = value === 1 ? this.scopeCategoryExpense : this.scopeCategoryIncome
+        return
+      }
       this.refreshCategory()
     },
     async refreshCategory() {
@@ -780,6 +1255,10 @@ export default {
     onTagTypeChange(value) {
       if (this.tagType === value) return
       this.tagType = value
+      if (this.isScopeView) {
+        this.tagList = value === 1 ? this.scopeTagExpense : this.scopeTagIncome
+        return
+      }
       this.refreshTag()
     },
     async refreshTag() {
@@ -824,7 +1303,7 @@ export default {
     },
     // 趋势统计粒度：日/周边界粒度按日，月/年按月
     granularity() {
-      return this.periodType === 'day' || this.periodType === 'week' ? 'day' : 'month'
+      return this.periodType === 'day' || this.periodType === 'week' || (this.periodType === 'month' && this.desktopStats) ? 'day' : 'month'
     },
     // 趋势单项拆分为收支两根横条（纯 view 条形）
     splitBars(item) {
@@ -1084,6 +1563,12 @@ function periodStartOf(date, type) {
   padding: 0 24rpx;
 }
 
+.stats-month-picker,
+.period-label-pc,
+.period-current {
+  display: none;
+}
+
 .period-btn {
   width: 64rpx;
   height: 64rpx;
@@ -1113,6 +1598,39 @@ function periodStartOf(date, type) {
   margin-top: 4rpx;
   font-size: 22rpx;
   color: var(--color-primary-500);
+}
+
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html:not(.bl-ios-standalone) .stats-page > .period-nav {
+    gap: 8px;
+    padding: 0;
+  }
+  html:not(.bl-ios-standalone) .stats-page > .period-nav .period-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 18px;
+    cursor: pointer;
+  }
+  html:not(.bl-ios-standalone) .stats-month-picker { display: block; flex: 0 0 auto; }
+  html:not(.bl-ios-standalone) .period-text {
+    font-size: var(--pc-font-emphasis);
+    line-height: 1.3;
+  }
+  html:not(.bl-ios-standalone) .period-label-pc {
+    display: block;
+    min-width: 104px;
+    padding: 4px 10px;
+    cursor: pointer;
+  }
+  html:not(.bl-ios-standalone) .period-label-mobile { display: none; }
+  html:not(.bl-ios-standalone) .period-current {
+    display: block;
+    margin-left: 2px;
+    padding: 8px 10px;
+    cursor: pointer;
+    color: var(--color-primary-500);
+  }
+  html:not(.bl-ios-standalone) .period-current.is-current { color: var(--text-tertiary); }
 }
 
 /* 卡片 */
@@ -1178,14 +1696,6 @@ function periodStartOf(date, type) {
   font-size: 32rpx;
   font-weight: bold;
   color: var(--text-primary);
-}
-
-.summary-value.income {
-  color: #07c160;
-}
-
-.summary-value.expense {
-  color: #ff4d4f;
 }
 
 /* 分类类型切换 */
@@ -1259,14 +1769,6 @@ function periodStartOf(date, type) {
 .trend-bar {
   height: 100%;
   border-radius: 8rpx;
-}
-
-.trend-bar.income {
-  background: #07c160;
-}
-
-.trend-bar.expense {
-  background: #ff4d4f;
 }
 
 .trend-bar-val {
@@ -1397,6 +1899,53 @@ function periodStartOf(date, type) {
 }
 
 .loading,
+.scope-caption {
+  grid-column: 1 / -1;
+  margin: 20rpx;
+  padding: 14rpx 18rpx;
+  font-size: 24rpx;
+  color: var(--text-tertiary);
+  background: var(--surface);
+  border-radius: 12rpx;
+}
+
+.scope-unavailable {
+  margin-top: 12rpx;
+  padding: 12rpx 14rpx;
+  border-radius: 8rpx;
+  font-size: 24rpx;
+  line-height: 1.6;
+  color: var(--color-warning-700);
+  background: var(--color-warning-100);
+}
+
+.scope-notice {
+  margin: 20rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.scope-notice-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.scope-notice-desc {
+  font-size: 24rpx;
+  line-height: 1.6;
+  color: var(--text-tertiary);
+}
+
+.scope-notice-action {
+  align-self: flex-start;
+  font-size: 26rpx;
+  color: var(--color-primary-600);
+  text-decoration: underline;
+  padding: 4rpx 0;
+}
+
 .no-data {
   padding: 60rpx 0;
   text-align: center;
@@ -1438,14 +1987,6 @@ function periodStartOf(date, type) {
   font-weight: bold;
 }
 
-.daily-value.income {
-  color: #07c160;
-}
-
-.daily-value.expense {
-  color: #ff4d4f;
-}
-
 /* 资产概览 */
 .asset-wrap {
   display: flex;
@@ -1472,14 +2013,6 @@ function periodStartOf(date, type) {
   flex-shrink: 0;
 }
 
-.asset-color.asset {
-  background: #07c160;
-}
-
-.asset-color.debt {
-  background: #ff4d4f;
-}
-
 .asset-name {
   flex: 1;
   font-size: 28rpx;
@@ -1490,10 +2023,6 @@ function periodStartOf(date, type) {
   font-size: 28rpx;
   font-weight: bold;
   color: var(--text-primary);
-}
-
-.asset-amount.expense {
-  color: #ff4d4f;
 }
 
 /* 本月预算 */
@@ -1892,4 +2421,328 @@ function periodStartOf(date, type) {
   background: var(--color-neutral-300);
   opacity: 0.7;
 }
+
+/* #ifdef H5 */
+  /* 宽屏普通浏览器：月趋势与分类并排，其余卡片保持原有取数与展示。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html:not(.bl-ios-standalone) .stats-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(230px, auto) minmax(0, 1fr);
+    grid-template-areas:
+      "scope period tabs"
+      "budget budget budget"
+      "notice notice notice"
+      "cards cards cards";
+    column-gap: 16px;
+    align-content: start;
+    padding-right: 24px;
+  }
+  html:not(.bl-ios-standalone) .stats-page > .dlp-root,
+  html:not(.bl-ios-standalone) .stats-page > .range-tabs,
+  html:not(.bl-ios-standalone) .stats-page > .period-nav,
+  html:not(.bl-ios-standalone) .stats-page > .budget-entry,
+  html:not(.bl-ios-standalone) .stats-page > .scope-notice,
+  html:not(.bl-ios-standalone) .stats-cards {
+    max-width: 1180px;
+    margin-left: 0;
+    margin-right: 0;
+  }
+  html:not(.bl-ios-standalone) .stats-page > .dlp-root {
+    grid-area: scope;
+    justify-self: start;
+    align-self: center;
+    width: max-content;
+    max-width: 100%;
+    z-index: 30;
+    margin-left: 24px;
+  }
+  html:not(.bl-ios-standalone) .stats-page > .dlp-root :deep(.dlp-menu) {
+    width: 330px;
+    max-width: min(330px, calc(100vw - 260px));
+  }
+  html:not(.bl-ios-standalone) .stats-page > .period-nav {
+    grid-area: period;
+    justify-self: center;
+    width: 100%;
+    min-width: 0;
+    margin-top: 0;
+    gap: 12px;
+    padding: 0;
+  }
+  html:not(.bl-ios-standalone) .stats-page > .period-nav .period-label {
+    flex: 0 0 auto;
+  }
+  html:not(.bl-ios-standalone) .stats-page > .range-tabs {
+    grid-area: tabs;
+    justify-self: end;
+    align-self: center;
+    width: max-content;
+    margin-top: 0;
+    gap: 4px;
+    padding: 4px;
+  }
+  html:not(.bl-ios-standalone) .stats-page > .range-tabs .range-tab {
+    flex: 0 0 36px;
+    box-sizing: border-box;
+    min-height: 36px;
+    padding: 10px 0;
+    line-height: 16px;
+  }
+  html:not(.bl-ios-standalone) .stats-page > .budget-entry {
+    grid-area: budget;
+    justify-self: start;
+    margin-left: 24px;
+  }
+  html:not(.bl-ios-standalone) .stats-page > .scope-notice {
+    grid-area: notice;
+  }
+  html:not(.bl-ios-standalone) .stats-page > .loading {
+    grid-area: notice;
+  }
+  html:not(.bl-ios-standalone) .stats-cards {
+    grid-area: cards;
+    width: 100%;
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: stretch;
+    padding: 0 24px 40px;
+  }
+  html:not(.bl-ios-standalone) .stats-cards > .card {
+    margin: 0;
+  }
+  html:not(.bl-ios-standalone) .stats-cards > .category-card {
+    position: relative;
+    z-index: 3;
+    overflow: visible;
+  }
+  html:not(.bl-ios-standalone) .desktop-metrics-strip {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    min-width: 0;
+    padding: 16px 20px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+  }
+  html:not(.bl-ios-standalone) .kind-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--radius-sm);
+    background: var(--color-neutral-50);
+  }
+  html:not(.bl-ios-standalone) .kind-tab {
+    min-height: 28px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: calc(var(--radius-sm) - 2px);
+    background: transparent;
+    color: var(--text-tertiary);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  html:not(.bl-ios-standalone) .kind-tab[aria-pressed="true"] {
+    background: var(--surface);
+    color: var(--color-primary-600);
+    box-shadow: var(--shadow-sm);
+  }
+  html:not(.bl-ios-standalone) .kind-tab:focus-visible {
+    outline: 2px solid var(--color-primary-500);
+    outline-offset: 2px;
+  }
+  html:not(.bl-ios-standalone) .desktop-metrics-group {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    padding: 0 24px;
+  }
+  html:not(.bl-ios-standalone) .daily-metrics {
+    flex: 1;
+    padding-left: 0;
+  }
+  html:not(.bl-ios-standalone) .asset-metrics {
+    flex: 1.35;
+    border-left: 1px solid var(--border);
+  }
+  html:not(.bl-ios-standalone) .desktop-metrics-title {
+    margin-bottom: 12px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  html:not(.bl-ios-standalone) .desktop-metrics-values {
+    display: flex;
+    align-items: flex-end;
+    gap: clamp(20px, 4vw, 64px);
+    min-width: 0;
+  }
+  html:not(.bl-ios-standalone) .desktop-metric {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+  }
+  html:not(.bl-ios-standalone) .desktop-metric-label {
+    color: var(--text-tertiary);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  html:not(.bl-ios-standalone) .desktop-metric-value {
+    font-size: var(--pc-font-emphasis);
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  html:not(.bl-ios-standalone) .net-asset-metric .desktop-metric-value {
+    font-size: var(--pc-font-metric);
+  }
+  html:not(.bl-ios-standalone) .stats-cards.stats-cards-month > .desktop-metrics-strip {
+    grid-row: 3;
+  }
+  html:not(.bl-ios-standalone) .stats-cards.stats-cards-month.stats-cards-scope > .desktop-metrics-strip {
+    grid-row: 4;
+  }
+  html:not(.bl-ios-standalone) .stats-cards > .budget-card {
+    grid-column: 1 / -1;
+  }
+  html:not(.bl-ios-standalone) .stats-cards.stats-cards-month > .summary-card {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  html:not(.bl-ios-standalone) .stats-cards.stats-cards-month > .trend-card,
+  html:not(.bl-ios-standalone) .stats-cards.stats-cards-month > .category-card {
+    grid-row: 2;
+  }
+  html:not(.bl-ios-standalone) .stats-cards.stats-cards-month > .trend-card {
+    grid-column: 1;
+  }
+  html:not(.bl-ios-standalone) .stats-cards.stats-cards-month > .category-card {
+    grid-column: 2;
+  }
+  html:not(.bl-ios-standalone) .stats-cards.stats-cards-month.stats-cards-scope > .scope-caption {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    margin: 0;
+  }
+  html:not(.bl-ios-standalone) .stats-cards.stats-cards-month.stats-cards-scope > .summary-card {
+    grid-row: 2;
+  }
+  html:not(.bl-ios-standalone) .stats-cards.stats-cards-month.stats-cards-scope > .trend-card,
+  html:not(.bl-ios-standalone) .stats-cards.stats-cards-month.stats-cards-scope > .category-card {
+    grid-row: 3;
+  }
+  html:not(.bl-ios-standalone) .stats-cards.stats-cards-month > .trend-card,
+  html:not(.bl-ios-standalone) .stats-cards.stats-cards-month > .category-card {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  html:not(.bl-ios-standalone) .stats-cards.stats-cards-month > .trend-card :deep(.month-trend),
+  html:not(.bl-ios-standalone) .stats-cards.stats-cards-month > .category-card :deep(.category-donut-desktop) {
+    flex: 1;
+    min-height: 0;
+  }
+  html:not(.bl-ios-standalone) .stats-cards.stats-cards-month > .category-card :deep(.category-donut-desktop) {
+    display: block;
+  }
+  html:not(.bl-ios-standalone) .stats-cards.stats-cards-month .summary-label {
+    font-size: var(--pc-font-secondary);
+  }
+  html:not(.bl-ios-standalone) .stats-cards.stats-cards-month .summary-value {
+    font-size: var(--pc-font-metric);
+    line-height: 1.2;
+  }
+  html:not(.bl-ios-standalone) .stats-cards.stats-cards-month .card-title {
+    font-size: var(--pc-font-card-title);
+  }
+  html:not(.bl-ios-standalone) .scope-caption {
+    padding: 8px 14px;
+    font-size: 13px;
+  }
+  @media (min-width: 1440px) {
+    html.bl-desktop-mode:not(.bl-ios-standalone) .stats-cards.stats-cards-month {
+      grid-template-columns: minmax(0, 1.53fr) minmax(440px, 1fr);
+    }
+  }
+  @media (min-width: 1800px) {
+    html:not(.bl-ios-standalone) .stats-page > .stats-cards {
+      max-width: 1600px;
+      justify-self: center;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    html:not(.bl-ios-standalone) .stats-page > .range-tabs {
+      margin-right: 88px;
+    }
+  }
+  @media (max-width: 1239px) {
+    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month:not(.stats-cards-scope) > .summary-card {
+      grid-row: 1;
+    }
+    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month:not(.stats-cards-scope) > .trend-card {
+      grid-column: 1;
+      grid-row: 2;
+    }
+    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month:not(.stats-cards-scope) > .category-card {
+      grid-column: 1;
+      grid-row: 3;
+    }
+    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month:not(.stats-cards-scope) > .desktop-metrics-strip {
+      grid-row: 4;
+    }
+    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month.stats-cards-scope > .scope-caption {
+      grid-column: 1 / -1;
+      grid-row: 1;
+    }
+    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month.stats-cards-scope > .summary-card {
+      grid-row: 2;
+    }
+    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month.stats-cards-scope > .trend-card,
+    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month.stats-cards-scope > .category-card {
+      grid-column: 1;
+    }
+    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month.stats-cards-scope > .trend-card {
+      grid-row: 3;
+    }
+    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month.stats-cards-scope > .category-card {
+      grid-row: 4;
+    }
+    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month.stats-cards-scope > .desktop-metrics-strip {
+      grid-row: 5;
+    }
+    html:not(.bl-ios-standalone) .desktop-metrics-strip {
+      flex-wrap:wrap;
+      gap:14px 0;
+    }
+    html:not(.bl-ios-standalone) .desktop-metrics-group {
+      padding-left:0;
+      padding-right:12px;
+    }
+    html:not(.bl-ios-standalone) .asset-metrics {
+      padding-left:16px;
+    }
+    html:not(.bl-ios-standalone) .desktop-metrics-values {
+      gap:clamp(16px,5vw,48px);
+    }
+    html:not(.bl-ios-standalone) .desktop-metric-value {
+      font-size: var(--pc-font-card-title);
+    }
+    html:not(.bl-ios-standalone) .kind-tab {
+      padding:4px 6px;
+      font-size: var(--pc-font-caption);
+    }
+  }
+}
+/* #endif */
 </style>

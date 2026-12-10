@@ -6,10 +6,10 @@ import { get, post } from '@/utils/request.js'
  */
 
 /**
- * 获取 dashboard 6 真实 + 9 占位的 bundle（首页嵌入 + 管理页用）
+ * 获取 dashboard 7 真实 + 8 占位的 bundle（首页嵌入 + 管理页用）
  * @param {Number} ledgerId 账本 id
  * @returns {Promise<Object>} DashboardBundleVO:
- *   { monthBudget, monthExpense, monthIncome, today, last7, categoryPie, enabledCodes }
+ *   { monthBudget, budgetWarning, monthExpense, monthIncome, today, last7, categoryPie, enabledCodes }
  */
 export function getDashboardBundle(ledgerId) {
   return get('/dashboard/bundle', { ledgerId })

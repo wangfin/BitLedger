@@ -2,7 +2,7 @@
   <view class="add-page">
     <!-- 从模板 -->
     <view class="template-bar">
-      <view class="template-bar-btn" @tap="onOpenTemplate">
+      <view class="template-bar-btn bl-press-fade" @tap="onOpenTemplate" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
         <text class="iconfont icon-lishichaxun"></text>
         <text>从模板</text>
       </view>
@@ -18,7 +18,7 @@
         confirm-type="send"
         @confirm="doAiParseBill"
       />
-      <view class="parse-btn" @tap="doAiParseBill">AI解析</view>
+      <view class="parse-btn bl-press-fade" @tap="doAiParseBill" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">AI解析</view>
     </view>
     <view v-if="aiParseLoading" class="parse-tip">AI 正在解析...</view>
 
@@ -27,7 +27,7 @@
       <view class="tpl-popup" @tap.stop>
         <view class="tpl-popup-title">从模板记账</view>
         <scroll-view scroll-y class="tpl-popup-list">
-          <view v-for="(t, idx) in templateList" :key="idx" class="tpl-item" @tap="onPickTemplate(t)">
+          <view v-for="(t, idx) in templateList" :key="idx" class="tpl-item bl-press-fade" @tap="onPickTemplate(t)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
             <view class="tpl-icon">
               <category-icon v-if="t.categoryName" bare size="28rpx" :icon="t.categoryIcon" :name="t.categoryName" />
               <text v-else class="iconfont icon-lishichaxun">?</text>
@@ -39,51 +39,51 @@
             <view class="tpl-amount">¥{{ t.amount }}</view>
           </view>
         </scroll-view>
-        <view class="tpl-popup-close" @tap="showTemplatePopup = false">取消</view>
+        <view class="tpl-popup-close bl-press-fade" @tap="showTemplatePopup = false" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">取消</view>
       </view>
     </view>
 
     <!-- 类型切换 -->
     <view class="type-toggle">
       <view
-        class="type-btn expense"
+        class="type-btn expense bl-press-fade"
         :class="{ active: form.type === 1 }"
-        @tap="onTypeTap(1)"
+        @tap="onTypeTap(1)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
       >
         支出
       </view>
       <view
-        class="type-btn income"
+        class="type-btn income bl-press-fade"
         :class="{ active: form.type === 2 }"
-        @tap="onTypeTap(2)"
+        @tap="onTypeTap(2)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
       >
         收入
       </view>
       <view
-        class="type-btn transfer"
+        class="type-btn transfer bl-press-fade"
         :class="{ active: form.type === 3 }"
-        @tap="onTypeTap(3)"
+        @tap="onTypeTap(3)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
       >
         转账
       </view>
       <view
-        class="type-btn transfer"
+        class="type-btn transfer bl-press-fade"
         :class="{ active: form.type === 4 }"
-        @tap="onTypeTap(4)"
+        @tap="onTypeTap(4)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
       >
         借出
       </view>
       <view
-        class="type-btn transfer"
+        class="type-btn transfer bl-press-fade"
         :class="{ active: form.type === 5 }"
-        @tap="onTypeTap(5)"
+        @tap="onTypeTap(5)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
       >
         借入
       </view>
       <view
-        class="type-btn transfer"
+        class="type-btn transfer bl-press-fade"
         :class="{ active: form.type === 6 }"
-        @tap="onTypeTap(6)"
+        @tap="onTypeTap(6)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
       >
         还款
       </view>
@@ -108,51 +108,73 @@
 
     <!-- 分类选择（特殊类型转账/借出/借入/还款无分类，隐藏） -->
     <view v-if="form.type < 3" class="section">
-      <view class="section-title">分类</view>
-      <!-- 一级分类 tab -->
-      <view class="cat-tabs">
-        <view
-          v-for="cat in topCategories"
-          :key="cat.id"
-          class="cat-tab"
-          :class="{ active: currentParentId === cat.id }"
-          @tap="onParentTap(cat)"
-        >
-          <view class="cat-tab-icon">
-            <category-icon :icon="cat.icon || ''" :name="cat.name" size="48rpx"/>
+      <!-- 一级分类：独立横向滚动导航卡片（尺寸/间距清晰；active 含描边+高亮非纯颜色） -->
+      <view class="section-title">一级分类</view>
+      <!-- 一级分类：窄屏/PWA 横滑；宽屏普通浏览器换行网格（同一组选项与点击逻辑） -->
+      <scroll-view
+        :scroll-x="!pcCategoryGrid"
+        class="level1-scroll"
+        :class="{ 'level1-scroll--grid': pcCategoryGrid }"
+        :show-scrollbar="false"
+      >
+        <view class="level1-track">
+          <view
+            v-for="cat in topCategories"
+            :key="cat.id"
+            class="level1-card bl-press-fade"
+            :class="{ active: currentParentId === cat.id }"
+            role="button"
+            :aria-pressed="currentParentId === cat.id"
+            @tap="onParentTap(cat)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
+          >
+            <view class="level1-icon">
+              <category-icon :icon="cat.icon || ''" :name="cat.name" size="56rpx"/>
+            </view>
+            <view class="level1-name-line">
+              <text class="level1-name">{{ cat.name }}</text>
+            </view>
           </view>
-          <text>{{ cat.name }}</text>
         </view>
+      </scroll-view>
+
+      <!-- 二级分类：独立区域（标题含一级名；网格；selected 含描边+文字加粗） -->
+      <view class="section-title level2-title">
+        二级分类
+        <text v-if="currentParentName" class="level2-parent">· {{ currentParentName }}</text>
       </view>
-      <!-- 二级分类宫格 -->
       <view v-if="currentSubCategories.length > 0" class="cat-grid">
         <view
           v-for="cat in currentSubCategories"
           :key="cat.id"
-          class="cat-cell"
+          class="cat-cell bl-press-fade"
           :class="{ active: form.categoryId === cat.id }"
-          @tap="onCategoryTap(cat.id)"
+          role="button"
+          :aria-pressed="form.categoryId === cat.id"
+          @tap="onCategoryTap(cat.id)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
         >
           <view class="cat-cell-icon">
             <category-icon :icon="cat.icon || ''" :name="cat.name" size="48rpx"/>
           </view>
-          <text>{{ cat.name }}</text>
+          <text class="cat-cell-name">{{ cat.name }}</text>
         </view>
       </view>
-      <view v-else class="cat-grid">
-        <!-- 无二级时一级本身可选 -->
-        <view
-          v-for="cat in selectableTopCategories"
-          :key="cat.id"
-          class="cat-cell"
-          :class="{ active: form.categoryId === cat.id }"
-          @tap="onCategoryTap(cat.id)"
-        >
-          <view class="cat-cell-icon">
-            <category-icon :icon="cat.icon || ''" :name="cat.name" size="48rpx"/>
-          </view>
-          <text>{{ cat.name }}</text>
-        </view>
+      <!-- 无二级：不渲染任何网格（不得显示所有无二级一级），点击一级卡片即直接选自身 -->
+
+      <!-- 分类面包屑：有二级时「一级 > 二级」；无二级选一级显示单级面包屑 -->
+      <view class="cat-crumbs">
+        <template v-if="currentParentName && selectedCategoryName && currentParentName !== selectedCategoryName">
+          <text class="crumb-seg">{{ currentParentName }}</text>
+          <text class="crumb-sep">></text>
+          <text class="crumb-seg crumb-current">{{ selectedCategoryName }}</text>
+        </template>
+        <template v-else-if="selectedCategoryName">
+          <text class="crumb-seg crumb-current">{{ selectedCategoryName }}</text>
+        </template>
+        <template v-else>
+          <text class="crumb-seg">{{ currentParentName }}</text>
+          <text class="crumb-sep">></text>
+          <text class="crumb-seg crumb-placeholder">请选择二级分类</text>
+        </template>
       </view>
     </view>
 
@@ -163,7 +185,7 @@
         <picker :range="walletPickOptions" range-key="name" @change="onWalletChange">
           <view class="field-value">{{ walletsName || '请选择钱包' }} ▾</view>
         </picker>
-        <text class="add-wallet-btn" @tap.stop="showWalletDialog = true" @click.stop="showWalletDialog = true">+</text>
+        <text class="add-wallet-btn bl-press-fade" @tap.stop="showWalletDialog = true" @click.stop="showWalletDialog = true" v-bl-press-text>+</text>
       </view>
     </view>
     <view v-if="isSpecialType" class="field">
@@ -172,7 +194,7 @@
         <picker :range="debtWalletOptions" range-key="name" @change="onFromWalletChange">
           <view class="field-value">{{ fromWalletsName || '请选择钱包' }} ▾</view>
         </picker>
-        <text class="add-wallet-btn" @tap.stop="showWalletDialog = true" @click.stop="showWalletDialog = true">+</text>
+        <text class="add-wallet-btn bl-press-fade" @tap.stop="showWalletDialog = true" @click.stop="showWalletDialog = true" v-bl-press-text>+</text>
       </view>
     </view>
 
@@ -198,9 +220,9 @@
         <view
           v-for="tag in tags"
           :key="tag.id"
-          class="tag-chip"
+          class="tag-chip bl-press-fade"
           :class="{ active: selectTagIds.indexOf(tag.id) > -1 }"
-          @tap="onTagTap(tag.id)"
+          @tap="onTagTap(tag.id)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
         >
           <text>{{ tag.name }}</text>
         </view>
@@ -224,12 +246,12 @@
             :src="img.src"
             mode="aspectFill"
           ></image>
-          <view class="attachment-del" @tap.stop="onRemoveAttachment(i)">×</view>
+          <view class="attachment-del bl-press-fade" @tap.stop="onRemoveAttachment(i)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">×</view>
         </view>
         <view
           v-if="attachmentTotal < 9"
-          class="attachment-add"
-          @tap="onChooseImage"
+          class="attachment-add bl-press-fade"
+          @tap="onChooseImage" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
         >
           <text class="attachment-add-icon">+</text>
         </view>
@@ -251,7 +273,7 @@
     </view>
 
     <!-- 保存 -->
-    <view class="save-btn" @tap="onSave">
+    <view class="save-btn bl-press-scale" :class="{ 'bl-press-busy': saving }" role="button" tabindex="0" aria-label="保存账单" @tap="onSave" @keydown.enter.prevent="onSave" @keydown.space.prevent="onSave" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
       <text>{{ isEdit ? '保存修改' : '保存' }}</text>
     </view>
 
@@ -307,6 +329,8 @@ export default {
       autoOpenTemplate: false, // mode=template 入口进入后自动打开「从模板」弹层
       aiParseText: '', // 一句话记账输入
       aiParseLoading: false, // 一句话记账解析中
+      // 宽屏普通浏览器：一级分类改为换行网格，避免 scroll-view 单行裁切；窄屏/PWA 保持横滑
+      pcCategoryGrid: isPcCategoryGrid(),
     }
   },
   computed: {
@@ -323,11 +347,17 @@ export default {
     currentSubCategories() {
       return this.subCategories.filter((c) => c.parentId === this.currentParentId)
     },
-    // 无二级的一级分类（可直接选择）
-    selectableTopCategories() {
-      const withSub = new Set(this.subCategories.map((c) => c.parentId))
-      return this.topCategories.filter((c) => !withSub.has(c.id))
+    // 当前一级分类名（二级区域标题与面包屑用）
+    currentParentName() {
+      const c = this.topCategories.find((x) => x.id === this.currentParentId)
+      return c ? c.name : ''
     },
+    // 已选二级/一级分类名（面包屑右侧显示）
+    selectedCategoryName() {
+      const c = this.topCategories.concat(this.subCategories).find((x) => x.id === this.form.categoryId)
+      return c ? c.name : ''
+    },
+    // 无二级的一级分类可直接被 onParentTap 选中（不再渲染网格，仅保留选择逻辑）
     isSpecialType() {
       return this.form.type >= 3
     },
@@ -383,6 +413,27 @@ export default {
     if (options && options.mode === 'template') {
       this.autoOpenTemplate = true
     }
+  },
+  mounted() {
+    // #ifdef H5
+    // 与下方 PC 媒体查询同一条件；仅切换一级分类横滑/换行，不改分类数据与选中逻辑
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      this._pcGridMql = window.matchMedia(PC_GRID_MEDIA)
+      this._onPcGridChange = () => { this.pcCategoryGrid = isPcCategoryGrid() }
+      if (this._pcGridMql.addEventListener) this._pcGridMql.addEventListener('change', this._onPcGridChange)
+      else if (this._pcGridMql.addListener) this._pcGridMql.addListener(this._onPcGridChange)
+    }
+    // #endif
+  },
+  beforeUnmount() {
+    // #ifdef H5
+    if (this._pcGridMql) {
+      if (this._pcGridMql.removeEventListener) this._pcGridMql.removeEventListener('change', this._onPcGridChange)
+      else if (this._pcGridMql.removeListener) this._pcGridMql.removeListener(this._onPcGridChange)
+    }
+    this._pcGridMql = null
+    this._onPcGridChange = null
+    // #endif
   },
   onShow() {
     this.init()
@@ -479,11 +530,37 @@ export default {
       }
       // 特殊类型无分类，回填后无需定位分类
       if (bill.type >= 3) return
-      // 定位到对应一级分类
-      const cat = this.topCategories.concat(this.subCategories).find((c) => c.id === bill.categoryId)
-      if (cat) {
-        this.currentParentId = cat.parentId === 0 ? cat.id : cat.parentId
+      // 分类加载默认按 type=1（支出）；编辑收入账单时需按账单真实类型重载，否则无法定位到该分类
+      if (bill.type === 1 || bill.type === 2) {
+        await this.loadCategories()
       }
+      // 编辑回填统一走 locateCategorySelection 定位一级并保持选中
+      this.locateCategorySelection(bill.categoryId)
+    },
+    // 分类定位：编辑回填 / 模板应用 / AI 解析统一调用。
+    // categoryId 可能是二级（定位到其父一级并选中）或一级（无二级时直接作为最终分类）；
+    // 目标分类不存在（如已删除/类型不符）时保持当前一级选择不变，不强制跳转。
+    locateCategorySelection(categoryId) {
+      if (categoryId === null || categoryId === undefined || categoryId === 0) {
+        return false
+      }
+      const cat = this.topCategories.concat(this.subCategories).find((c) => c.id === categoryId)
+      if (!cat) return false
+      if (cat.parentId === 0) {
+        // 一级分类：当前一级即其本身；无二级的一级分类 categoryId 即最终分类
+        this.currentParentId = cat.id
+        const withSub = new Set(this.subCategories.map((c) => c.parentId))
+        if (!withSub.has(cat.id)) {
+          this.form.categoryId = cat.id
+        } else {
+          // 有二级的一级分类本身不可作为最终分类（由用户选二级）
+          this.form.categoryId = null
+        }
+      } else {
+        this.currentParentId = cat.parentId
+        this.form.categoryId = cat.id
+      }
+      return true
     },
     // H5 端点击 amount-box 空白处也聚焦到输入框
     focusAmount() {
@@ -507,7 +584,13 @@ export default {
       this.currentParentId = cat.id
       // 切换一级分类时，清空已选二级（避免残留上次选择）
       this.form.categoryId = null
+      // 无二级的一级分类：点击一级直接成为最终分类（面包屑单级显示）
+      const withSub = new Set(this.subCategories.map((c) => c.parentId))
+      if (!withSub.has(cat.id)) {
+        this.form.categoryId = cat.id
+      }
     },
+    // 选择二级分类
     onCategoryTap(id) {
       this.form.categoryId = id
     },
@@ -565,6 +648,8 @@ export default {
       this.form.walletId = t.walletId
       this.form.amount = Number(t.amount)
       this.form.remark = t.remark
+      // 模板只带 categoryId 未定位父级：统一走 locateCategorySelection 修复（分类加载已完成）
+      this.locateCategorySelection(t.categoryId)
       this.showTemplatePopup = false
       uni.showToast({ title: '已应用模板', icon: 'success' })
     },
@@ -605,13 +690,10 @@ export default {
         if (vo.remark) {
           this.form.remark = vo.remark
         }
-        // 分类类型切换后重载对应分类，并定位到该分类所属一级
+        // 分类类型切换后重载对应分类，并统一定位到该分类所属一级
         if (vo.type === 1 || vo.type === 2) {
           await this.loadCategories()
-          const cat = this.topCategories.concat(this.subCategories).find((c) => c.id === this.form.categoryId)
-          if (cat) {
-            this.currentParentId = cat.parentId === 0 ? cat.id : cat.parentId
-          }
+          this.locateCategorySelection(this.form.categoryId)
         }
         uni.showToast({ title: '已填入表单，请确认后保存', icon: 'success' })
       } catch (err) {
@@ -742,6 +824,20 @@ export default {
   },
 }
 
+// 与 PC 限宽同一条件：普通浏览器 + 鼠标精细指针 + 宽视口；已安装 PWA/窄屏保持横滑
+const PC_GRID_MEDIA = '(display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px)'
+
+function isPcCategoryGrid() {
+  if (typeof window === 'undefined' || !window.matchMedia) return false
+  // iOS 传统主屏幕（standalone）没有可靠的 display-mode 否决，与全站 PC 判定一致显式排除
+  if (window.navigator && window.navigator.standalone === true) return false
+  try {
+    return window.matchMedia(PC_GRID_MEDIA).matches
+  } catch (e) {
+    return false
+  }
+}
+
 // 主题 → 主色映射（switch 等原生组件色用；与 theme.css --color-primary-500 保持一致）
 function themePrimary(theme) {
   if (theme === 'D') return '#5E5CE6'
@@ -833,25 +929,76 @@ function themePrimary(theme) {
   margin-bottom: 16rpx;
 }
 
-.cat-tabs {
-  display: flex;
-  flex-wrap: wrap;
+/* 一级分类：独立横向滚动导航卡片（scroll-view 滚动；卡片尺寸/间距清晰） */.level1-scroll {
+  width: 100%;
+  white-space: nowrap;
 }
 
-.cat-tab {
+.level1-track {
+  display: inline-flex;
+  padding: 4rpx 2rpx 12rpx;
+}
+
+.level1-card {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 168rpx;
+  min-height: 168rpx;
+  margin-right: 20rpx;
+  padding: 20rpx 8rpx;
+  background: var(--bg);
+  border: 3rpx solid var(--border);
+  border-radius: 16rpx;
+  vertical-align: top;
+}
+
+.level1-card.active {
+  border-color: var(--color-primary-500);
+  background: var(--color-primary-50);
+  box-shadow: 0 0 0 4rpx var(--color-primary-100);
+}
+
+.level1-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 12rpx;
+}
+
+.level1-name-line {
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 25%;
-  padding: 16rpx 0;
-  font-size: 30rpx;
-  color: var(--text-secondary);
-  border-radius: 8rpx;
 }
 
-.cat-tab.active {
-  background: var(--color-primary-50);
+.level1-name {
+  font-size: 26rpx;
+  color: var(--text-primary);
+  max-width: 150rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.level1-card.active .level1-name {
+  font-weight: bold;
+  color: var(--color-primary-600);
+}
+
+/* 二级分类区域标题 */
+.level2-title {
+  display: flex;
+  align-items: baseline;
+  margin-top: 28rpx;
+}
+
+.level2-parent {
+  margin-left: 8rpx;
+  font-size: 24rpx;
   color: var(--color-primary-500);
+  font-weight: normal;
 }
 
 .cat-grid {
@@ -867,17 +1014,65 @@ function themePrimary(theme) {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 16rpx 0;
+  justify-content: center;
+  padding: 16rpx 4rpx 20rpx;
   font-size: 30rpx;
   color: var(--text-secondary);
+  border: 3rpx solid transparent;
+  border-radius: 16rpx;
 }
 
 .cat-cell.active {
-  color: var(--color-primary-500);
+  border-color: var(--color-primary-500);
+  background: var(--color-primary-50);
+  color: var(--color-primary-600);
 }
 
-.cat-cell-icon,
-.cat-tab-icon {
+.cat-cell-name {
+  font-size: 26rpx;
+  color: var(--text-secondary);
+  max-width: 150rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cat-cell.active .cat-cell-name {
+  font-weight: bold;
+  color: var(--color-primary-600);
+}
+
+/* 分类面包屑 */
+.cat-crumbs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 16rpx;
+  padding: 16rpx 20rpx;
+  background: var(--bg);
+  border-radius: 12rpx;
+  font-size: 26rpx;
+}
+
+.crumb-seg {
+  color: var(--text-primary);
+}
+
+.crumb-current {
+  font-weight: bold;
+  color: var(--color-primary-600);
+}
+
+.crumb-placeholder {
+  color: var(--text-tertiary);
+}
+
+.crumb-sep {
+  margin: 0 10rpx;
+  color: var(--text-tertiary);
+}
+
+.cat-cell-icon {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1092,5 +1287,49 @@ function themePrimary(theme) {
 .tpl-popup-close {
   text-align: center; padding: 28rpx; font-size: 30rpx; color: var(--text-secondary);
   border-top: 1rpx solid var(--border);
+}
+
+/* #ifdef H5 */
+/* 宽屏普通浏览器：记一笔表单按内容限宽居中，字段/分类/附件/保存位置与事件不变。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html:not(.bl-ios-standalone) .add-page {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 24px;
+  }
+
+  /* 一级分类：单行横滑改为换行网格，复用同一组卡片与 onParentTap，末项不再被裁切 */
+  html:not(.bl-ios-standalone) .level1-scroll {
+    white-space: normal;
+  }
+
+  html:not(.bl-ios-standalone) .level1-scroll :deep(.uni-scroll-view),
+  html:not(.bl-ios-standalone) .level1-scroll :deep(.uni-scroll-view-content) {
+    height: auto;
+  }
+
+  html:not(.bl-ios-standalone) .level1-track {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: 10px;
+    padding: 4rpx 2rpx 12rpx;
+  }
+
+  html:not(.bl-ios-standalone) .level1-card {
+    width: auto;
+    margin-right: 0;
+  }
+}
+/* #endif */
+
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  /* PC 二级页字阶（2026-12-09） */
+
+.section-title { font-size: var(--pc-font-card-title); }
+.cat-cell, .field-label, .field-value, .field-input { font-size: var(--pc-font-body); }
+.level1-name, .cat-cell-name, .cat-crumbs, .tag-chip, .template-bar-btn, .parse-btn { font-size: var(--pc-font-secondary); }
+.level2-parent, .tag-count-hint, .parse-tip, .tpl-meta { font-size: var(--pc-font-caption); }
+.tpl-amount { font-size: var(--pc-font-card-title); }
 }
 </style>

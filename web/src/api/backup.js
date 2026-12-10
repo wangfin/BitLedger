@@ -1,5 +1,27 @@
-import { BASE_URL } from '@/utils/request'
-import { getAuthToken, clearAuthToken } from '@/utils/authToken'
+import { BASE_URL, awaitBinaryGate, captureBinaryQualification, isBinaryQualificationCurrent, isBinaryIdentityReady, binaryStaleError, binaryIdentityRequiredError } from '@/utils/request'
+import { clearAuthToken } from '@/utils/authToken'
+import { useUserStore } from '@/store/user'
+
+/**
+ * 当前 store token（内存 token 的镜像）；Pinia 不可用返回 undefined（跳过镜像校验）
+ * @returns {String|undefined}
+ */
+function storeTokenNow() {
+  try {
+    return useUserStore().token || ''
+  } catch (e) {
+    return undefined
+  }
+}
+
+/**
+ * 二进制结果交付/清理前资格（内存 token + store token + 代际一致）
+ * @param {Object} q
+ * @returns {Boolean}
+ */
+function binaryDeliveryOk(q) {
+  return isBinaryQualificationCurrent(q, storeTokenNow())
+}
 
 /**
  * 数据备份/恢复相关接口
@@ -22,8 +44,13 @@ import { getAuthToken, clearAuthToken } from '@/utils/authToken'
  * @param {Object} formData 额外表单字段
  * @returns {Promise<any>} resolve 为 CommonResult.data
  */
-function uploadFile(url, file, formData = {}) {
-  const token = getAuthToken()
+async function uploadFile(url, file, formData = {}) {
+  // 发送前门闸 + 捕获身份资格（过代际不交付旧账号结果、不据旧 401 清新会话）
+  await awaitBinaryGate(false)
+  const q = captureBinaryQualification()
+  // 私有上传接口：必须携带当前有效身份（匿名/失效 → 受控拒绝，不发网络）
+  if (!isBinaryIdentityReady(q, storeTokenNow())) throw binaryIdentityRequiredError()
+  const token = q.token
   const header = {}
   if (token) {
     header['Authorization'] = `Bearer ${token}`
@@ -52,12 +79,18 @@ function uploadFile(url, file, formData = {}) {
           }
           if (body && typeof body === 'object' && 'code' in body) {
             if (body.code === 0) {
+              if (!binaryDeliveryOk(q)) {
+                reject(binaryStaleError())
+                return
+              }
               resolve(body.data)
             } else if (body.code === 401) {
-              // 登录失效：清内存 token 并跳转解锁页
-              clearAuthToken()
-              uni.removeStorageSync('bitledger_current_ledger')
-              uni.reLaunch({ url: '/pages/unlock/index' })
+              // 登录失效：仅当资格仍当前才清内存 token 并跳转解锁页（不据旧 401 清掉新会话）
+              if (binaryDeliveryOk(q)) {
+                clearAuthToken()
+                uni.removeStorageSync('bitledger_current_ledger')
+                uni.reLaunch({ url: '/pages/unlock/index' })
+              }
               reject({ code: 401, msg: '登录已失效' })
             } else {
               reject({ code: body.code, msg: body.msg || '请求失败' })
@@ -76,9 +109,11 @@ function uploadFile(url, file, formData = {}) {
         }
         if (parsed && typeof parsed === 'object' && 'code' in parsed) {
           if (parsed.code === 401) {
-            clearAuthToken()
-            uni.removeStorageSync('bitledger_current_ledger')
-            uni.reLaunch({ url: '/pages/unlock/index' })
+            if (binaryDeliveryOk(q)) {
+              clearAuthToken()
+              uni.removeStorageSync('bitledger_current_ledger')
+              uni.reLaunch({ url: '/pages/unlock/index' })
+            }
             reject({ code: 401, msg: '登录已失效' })
           } else {
             reject({ code: parsed.code, msg: parsed.msg || '上传失败' })
@@ -94,11 +129,17 @@ function uploadFile(url, file, formData = {}) {
       xhr.onerror = () => {
         reject({ code: -1, msg: '网络异常' })
       }
+      // 发送前一刻再次核验身份资格（不得在捕获后被新会话取代仍发送）
+      if (!binaryDeliveryOk(q)) {
+        reject(binaryStaleError())
+        return
+      }
       xhr.send(fd)
     })
   }
 
   // 非 H5：uni.uploadFile + tempFilePath
+  if (!binaryDeliveryOk(q)) throw binaryStaleError()
   return new Promise((resolve, reject) => {
     uni.uploadFile({
       url: `${BASE_URL}${url}`,
@@ -118,12 +159,18 @@ function uploadFile(url, file, formData = {}) {
         }
         if (body && typeof body === 'object' && 'code' in body) {
           if (body.code === 0) {
+            if (!binaryDeliveryOk(q)) {
+              reject(binaryStaleError())
+              return
+            }
             resolve(body.data)
           } else if (body.code === 401) {
-            // 登录失效：清内存 token 并跳转解锁页
-            clearAuthToken()
-            uni.removeStorageSync('bitledger_current_ledger')
-            uni.reLaunch({ url: '/pages/unlock/index' })
+            // 登录失效：仅当资格仍当前才清内存 token 并跳转解锁页（不据旧 401 清掉新会话）
+            if (binaryDeliveryOk(q)) {
+              clearAuthToken()
+              uni.removeStorageSync('bitledger_current_ledger')
+              uni.reLaunch({ url: '/pages/unlock/index' })
+            }
             reject({ code: 401, msg: '登录已失效' })
           } else {
             reject({ code: body.code, msg: body.msg || '请求失败' })
@@ -144,14 +191,23 @@ function uploadFile(url, file, formData = {}) {
  * @param {Number} ledgerId 账本 id
  * @returns {Promise<Blob>} application/zip Blob（页面直接 URL.createObjectURL 下载）
  */
-export function exportBackup(ledgerId) {
-  const token = getAuthToken()
+export async function exportBackup(ledgerId) {
+  await awaitBinaryGate(false)
+  const q = captureBinaryQualification()
+  // 私有导出接口：必须携带当前有效身份（匿名/失效 → 受控拒绝，不发网络）
+  if (!isBinaryIdentityReady(q, storeTokenNow())) throw binaryIdentityRequiredError()
+  const token = q.token
   const header = {}
   if (token) {
     header['Authorization'] = `Bearer ${token}`
   }
 
   return new Promise((resolve, reject) => {
+    // 发送前一刻再次核验身份资格
+    if (!binaryDeliveryOk(q)) {
+      reject(binaryStaleError())
+      return
+    }
     uni.request({
       url: `${BASE_URL}/backup/export?ledgerId=${ledgerId}`,
       method: 'GET',
@@ -159,6 +215,11 @@ export function exportBackup(ledgerId) {
       responseType: 'arraybuffer',
       header,
       success: (res) => {
+        // 过代际：不交付旧账号备份文件（也不据旧 401 清掉新会话）
+        if (!binaryDeliveryOk(q)) {
+          reject(binaryStaleError())
+          return
+        }
         if (res.statusCode === 200) {
           const data = res.data
           if (data instanceof ArrayBuffer && data.byteLength > 0) {
@@ -170,9 +231,11 @@ export function exportBackup(ledgerId) {
                 const body = JSON.parse(text)
                 if (body.code !== 0) {
                   if (body.code === 401) {
-                    clearAuthToken()
-                    uni.removeStorageSync('bitledger_current_ledger')
-                    uni.reLaunch({ url: '/pages/unlock/index' })
+                    if (binaryDeliveryOk(q)) {
+                      clearAuthToken()
+                      uni.removeStorageSync('bitledger_current_ledger')
+                      uni.reLaunch({ url: '/pages/unlock/index' })
+                    }
                     reject({ code: 401, msg: '登录已失效' })
                   } else {
                     reject({ code: body.code, msg: body.msg || '请求失败' })

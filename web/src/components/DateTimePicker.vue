@@ -1,7 +1,7 @@
 <template>
   <view class="dtp">
     <!-- 触发器：统一展示日期+时间 -->
-    <view class="dtp-trigger" @tap="open">
+    <view class="dtp-trigger bl-press-fade" @tap="open" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
       <text class="dtp-value" :class="{ placeholder: !modelValue }">{{ displayText }}</text>
       <text class="dtp-arrow">▾</text>
     </view>
@@ -10,9 +10,9 @@
     <view v-if="show" class="dtp-mask" @tap="cancel">
       <view class="dtp-panel" @tap.stop>
         <view class="dtp-header">
-          <text class="dtp-action cancel" @tap="cancel">取消</text>
+          <text class="dtp-action cancel bl-press-fade" @tap="cancel" v-bl-press-text>取消</text>
           <text class="dtp-title">选择时间</text>
-          <text class="dtp-action confirm" @tap="confirm">确定</text>
+          <text class="dtp-action confirm bl-press-fade" @tap="confirm" v-bl-press-text>确定</text>
         </view>
         <picker-view
           class="dtp-picker"
@@ -258,5 +258,10 @@ export default {
   font-size: 32rpx;
   color: var(--text-primary);
   overflow: hidden;
+}
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  .dtp-value { font-size: var(--pc-font-body); }
+  .dtp-title { font-size: var(--pc-font-card-title); }
+  .dtp-action { font-size: var(--pc-font-body); }
 }
 </style>

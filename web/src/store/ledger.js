@@ -1,14 +1,30 @@
 import { defineStore } from 'pinia'
-import { getLedgerList } from '@/api/ledger'
+import { getLedgerList, reorderLedgers } from '@/api/ledger'
+import { getSessionGeneration, readSharedAuthEpoch, isQualificationCurrent } from '@/utils/authToken'
 
 const STORAGE_KEY = 'bitledger_current_ledger'
 
-/**
- * 账本 id 统一比较：兼容历史数字 storage 与新字符串 Long（Snowflake 大 ID 以字符串返回）
- */
 function sameLedgerId(a, b) {
   if (a === null || a === undefined || b === null || b === undefined) return false
   return String(a) === String(b)
+}
+
+// 大 Long 只按十进制字符串比较：长度优先，再字典序；不转 Number
+function compareDecimalIdDesc(a, b) {
+  const x = String(a === null || a === undefined ? '' : a)
+  const y = String(b === null || b === undefined ? '' : b)
+  if (x.length !== y.length) return y.length - x.length
+  if (x === y) return 0
+  return x < y ? 1 : -1
+}
+
+// 界面展示顺序：sort asc，同 sort 按 id desc；不改动原始 ledgerList
+function compareLedgerDisplay(a, b) {
+  const sa = Number(a && a.sort)
+  const sb = Number(b && b.sort)
+  const na = Number.isFinite(sa) ? sa : 0
+  const nb = Number.isFinite(sb) ? sb : 0
+  return na - nb || compareDecimalIdDesc(a && a.id, b && b.id)
 }
 
 /**
@@ -24,6 +40,10 @@ export const useLedgerStore = defineStore('ledger', {
   getters: {
     currentLedger(state) {
       return state.ledgerList.find((item) => sameLedgerId(item.id, state.currentLedgerId)) || null
+    },
+    // 只供界面消费的排序副本；原始 ledgerList 仍保持 GET 返回顺序
+    sortedLedgerList(state) {
+      return state.ledgerList.slice().sort(compareLedgerDisplay)
     },
   },
   actions: {
@@ -52,8 +72,14 @@ export const useLedgerStore = defineStore('ledger', {
      * - 尚无当前账本 id → 从 storage 恢复（须属于最新列表且启用），否则同上回退
      * - 列表为空或无任何启用账本 → 清空当前账本 id 与持久化
      */
-    async loadLedgerList() {
-      const list = await getLedgerList()
+    async loadLedgerList(options = {}, generation, epoch) {
+      // 入口即捕获资格（本标签代际 + 共享认证代际），保证所有写 state/storage 前都有所属资格保护
+      const q = { gen: generation !== undefined ? generation : getSessionGeneration(), epoch: epoch !== undefined ? epoch : readSharedAuthEpoch() }
+      const list = await getLedgerList(options)
+      // 资格失效（期间登出/切换用户/跨标签新认证）→ 丢弃本次结果，不写 state/storage
+      if (!isQualificationCurrent(q)) {
+        return this.ledgerList
+      }
       this.ledgerList = list || []
       // 当前 id 不在最新列表中（被删除）或已停用 → 自动回退到启用账本
       if (this.currentLedgerId !== null && this.currentLedgerId !== undefined
@@ -86,6 +112,13 @@ export const useLedgerStore = defineStore('ledger', {
       if (id === null || id === undefined) return
       this.currentLedgerId = id
       this.persist()
+    },
+    /**
+     * 整组保存排序；成功后不自动重放/不写本地伪顺序，由调用方重新 GET 列表
+     * @param {{expected:Array,order:Array}} payload
+     */
+    async saveLedgerOrder(payload) {
+      return reorderLedgers(payload)
     },
     /**
      * 持久化当前账本 id

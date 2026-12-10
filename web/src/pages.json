@@ -33,6 +33,12 @@
 			}
 		},
 		{
+			"path": "pages/bill/batch",
+			"style": {
+				"navigationBarTitleText": "批量账单导入"
+			}
+		},
+		{
 			"path": "pages/wallet/list",
 			"style": {
 				"navigationBarTitleText": "钱包管理"
@@ -146,6 +152,12 @@
 			"path": "pages/security/index",
 			"style": {
 				"navigationBarTitleText": "安全与登录"
+			}
+		},
+		{
+			"path": "pages/security/mcp-token",
+			"style": {
+				"navigationBarTitleText": "MCP 授权"
 			}
 		}
 	],

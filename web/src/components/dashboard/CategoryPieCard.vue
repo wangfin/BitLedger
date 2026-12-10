@@ -54,6 +54,7 @@ export default {
     }
   },
   methods: {
+    formatYuan,
     // 首色随主题，其余区分色固定，按索引循环
     colorOf(index) {
       const PRIMARY = themePrimary(this.themeStore ? this.themeStore.theme : 'A')

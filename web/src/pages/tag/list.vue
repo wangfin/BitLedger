@@ -22,14 +22,14 @@
           <text class="tag-name">#{{ item.name }}</text>
         </view>
         <view class="tag-actions">
-          <text class="action-btn" @tap="onEdit(item)">改名</text>
-          <text class="action-btn danger" @tap="onDelete(item)">删除</text>
+          <text class="action-btn bl-press-fade" @tap="onEdit(item)" v-bl-press-text>改名</text>
+          <text class="action-btn danger bl-press-fade" @tap="onDelete(item)" v-bl-press-text>删除</text>
         </view>
       </view>
     </view>
 
     <!-- 新增按钮 -->
-    <view class="add-btn" @tap="onAdd">
+    <view class="add-btn bl-press-scale" role="button" tabindex="0" aria-label="新增标签" @tap="onAdd" @keydown.enter.prevent="onAdd" @keydown.space.prevent="onAdd" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
       <text>新增标签</text>
     </view>
 
@@ -320,5 +320,43 @@ export default {
 
 .modal-btn.disabled {
   opacity: 0.6;
+}
+
+/* #ifdef H5 */
+/* 宽屏普通浏览器：标签列表限宽，宽屏两列卡片；改名/删除与弹层不变。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html:not(.bl-ios-standalone) .tag-page {
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 24px;
+  }
+}
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1280px) {
+  html:not(.bl-ios-standalone) .list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    background: transparent;
+    border-radius: 0;
+  }
+  html:not(.bl-ios-standalone) .tag-item,
+  html:not(.bl-ios-standalone) .tag-item:last-child {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  html:not(.bl-ios-standalone) .add-btn {
+    width: calc(50% - 8px);
+  }
+}
+/* #endif */
+
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  /* PC 二级页字阶（2026-12-09） */
+
+.ledger-name { font-size: var(--pc-font-card-title); }
+.tag-name { font-size: var(--pc-font-body); }
+.action-btn { font-size: var(--pc-font-caption); }
+.modal-btn { font-size: var(--pc-font-body); }
 }
 </style>

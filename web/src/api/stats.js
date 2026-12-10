@@ -1,4 +1,4 @@
-import { get } from '@/utils/request'
+import { get, post } from '@/utils/request'
 
 /**
  * 统计报表相关接口
@@ -60,6 +60,25 @@ export function getDailyAverage(params = {}) {
  */
 export function getCalendarMonth(params = {}) {
   return get('/stats/calendar-month', params)
+}
+
+/**
+ * 多账本查看范围日历月视图（只读）
+ * @param {Object} data { scope:'ALL'|'SELECTED', ledgerIds?:String[], month:'yyyy-MM' }
+ *   ALL 不得携带 ledgerIds；SELECTED 必须非空且为当前用户启用账本。
+ * @returns {Promise<Object>} { month, scope, ledgerIds, ledgers, amountsAvailable, totalExpense, totalIncome, balance, days }
+ */
+export function getCalendarMonthScope(data = {}) {
+  return post('/stats/calendar-month/scope', data)
+}
+
+/**
+ * 多账本查看范围整页统计（只读）
+ * @param {Object} data { scope:'ALL'|'SELECTED', ledgerIds?:String[], billTimeStart, billTimeEnd, granularity:'day'|'month' }
+ * @returns {Promise<Object>} 一次返回 summary/trend/dailyAverage/categoryExpense/categoryIncome/tagExpense/tagIncome
+ */
+export function getStatsScope(data = {}) {
+  return post('/stats/scope', data)
 }
 
 /**

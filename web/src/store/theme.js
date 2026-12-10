@@ -81,20 +81,24 @@ export const useThemeStore = defineStore('theme', {
       const ui = THEME_NATIVE[theme] || THEME_NATIVE.A
       try {
         // frontColor 只接受 #ffffff / #000000（不是 'white'/'black'）
-        uni.setNavigationBarColor({
+        const navResult = uni.setNavigationBarColor({
           frontColor: ui.navText === 'white' ? '#ffffff' : '#000000',
           backgroundColor: ui.navBg,
           animation: { duration: 0 },
         })
+        // H5 返回 Promise，页面未就绪时异步 reject；原生 UI 属 best-effort，静默消费
+        Promise.resolve(navResult).catch(() => {})
       } catch (e) {}
       try {
         // tabBar（小程序/App 支持；H5 部分支持）
-        uni.setTabBarStyle({
+        const tabBarResult = uni.setTabBarStyle({
           color: ui.tabBarColor,
           selectedColor: ui.tabBarSelected,
           backgroundColor: ui.tabBarBg,
           borderStyle: 'black',
         })
+        // 同上：非 TabBar 页面等情况异步 reject，不影响主题与页面使用
+        Promise.resolve(tabBarResult).catch(() => {})
       } catch (e) {}
     },
     /**

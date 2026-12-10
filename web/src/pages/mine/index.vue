@@ -1,5 +1,6 @@
 <template>
   <view class="mine-page">
+    <desktop-tab-nav active="mine" />
     <view v-if="userStore.isLogin" class="content">
       <!-- 顶部用户信息卡 -->
       <view class="mine-header">
@@ -8,7 +9,7 @@
           <view class="mine-name">{{ nicknameText }}</view>
           <view class="mine-sub">{{ username || '点击登录' }}</view>
         </view>
-        <view class="mine-edit" hover-class="mine-edit-hover" hover-start-time="0" hover-stay-time="100" role="button" aria-label="编辑资料（暂未开放）" @tap="onEditProfile">›</view>
+        <view class="mine-edit" hover-class="mine-edit-hover" hover-start-time="0" hover-stay-time="100" role="button" aria-label="编辑昵称" @tap="onEditProfile">›</view>
       </view>
 
       <!-- 8 个圆形小入口网格 -->
@@ -67,9 +68,21 @@
           <view class="theme-current">当前：{{ currentThemeName }}</view>
           <view class="menu-arrow">›</view>
         </view>
+        <!-- #ifdef H5 -->
+        <view class="mine-menu-item" hover-class="mine-menu-item-hover" hover-start-time="0" hover-stay-time="100" role="button" aria-label="安装 BitLedger" @tap="onInstallPwa">
+          <category-icon bare :icon="'fenxiang'" :name="'安装 BitLedger'" size="36rpx"/>
+          <view class="menu-text">{{ installText }}</view>
+          <view class="menu-arrow">›</view>
+        </view>
+        <!-- #endif -->
         <view class="mine-menu-item" hover-class="mine-menu-item-hover" hover-start-time="0" hover-stay-time="100" role="button" aria-label="安全与登录" @tap="goSecurity">
           <category-icon bare :icon="'zhinengshebei'" :name="'安全与登录'" size="36rpx"/>
           <view class="menu-text">安全与登录</view>
+          <view class="menu-arrow">›</view>
+        </view>
+        <view class="mine-menu-item" hover-class="mine-menu-item-hover" hover-start-time="0" hover-stay-time="100" role="button" aria-label="MCP 授权" @tap="goMcpToken">
+          <category-icon bare :icon="'zhinengshebei'" :name="'MCP 授权'" size="36rpx"/>
+          <view class="menu-text">MCP 授权</view>
           <view class="menu-arrow">›</view>
         </view>
         <view class="mine-menu-item" hover-class="mine-menu-item-hover" hover-start-time="0" hover-stay-time="100" role="button" aria-label="数据备份" @tap="goBackup">
@@ -124,14 +137,31 @@
         <text>去登录</text>
       </view>
     </view>
+    <view v-if="nicknameEditor" class="nickname-mask" @tap="closeNicknameEditor">
+      <view class="nickname-dialog" @tap.stop>
+        <text class="nickname-title">编辑昵称</text>
+        <text class="nickname-label">昵称（最多 32 个字符）</text>
+        <input v-model="nicknameEditor.value" class="nickname-input" maxlength="32" aria-label="昵称" :disabled="nicknameEditor.saving" />
+        <text v-if="nicknameEditor.error" class="nickname-error">{{ nicknameEditor.error }}</text>
+        <text v-else-if="nicknameEditor.saving" class="nickname-feedback">正在保存…</text>
+        <view class="nickname-actions">
+          <view class="nickname-cancel bl-press-fade" role="button" @tap="closeNicknameEditor" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">取消</view>
+          <view class="nickname-save bl-press-scale" role="button" tabindex="0" aria-label="保存昵称" :aria-disabled="nicknameEditor.saving" @tap="saveNickname" @keydown.enter.prevent="saveNickname" @keydown.space.prevent="saveNickname" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">{{ nicknameEditor.saving ? '保存中…' : '保存' }}</view>
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 
 <script>
 import CategoryIcon from '@/components/CategoryIcon.vue'
+import DesktopTabNav from '@/components/DesktopTabNav.vue'
 import { useUserStore } from '@/store/user'
 import { useThemeStore } from '@/store/theme'
 import { getTokenMonitorAccess } from '@/api/tokenMonitor'
+import { awaitRestoreGate } from '@/utils/request'
+import { updateUserNickname } from '@/api/user'
+import { getSessionGeneration, getAuthToken, readSharedAuthEpoch, isQualificationCurrent } from '@/utils/authToken'
 
 const THEME_NAMES = {
   A: 'iOS 17 标准清爽',
@@ -143,11 +173,14 @@ const THEME_NAMES = {
 
 export default {
   name: 'MineIndex',
-  components: { CategoryIcon },
+  components: { CategoryIcon, DesktopTabNav },
   data() {
     return {
       userInfo: {},
       tokenMonitorVisible: false,
+      installText: '安装 BitLedger',
+      nicknameEditor: null,
+      nicknameEditorVersion: 0,
     }
   },
   computed: {
@@ -173,12 +206,15 @@ export default {
     this.userStore = useUserStore()
     this.themeStore = useThemeStore()
   },
-  onShow() {
+  async onShow() {
+    // 启动恢复未结束前等待，避免 userInfo 为空时同步渲染空白（恢复完成后再同步最新用户）
+    await awaitRestoreGate()
     this.syncUserInfo()
     this.ensureUserInfo()
     // 仅 H5 检查 Token Monitor 权限；失败默认隐藏入口
     // #ifdef H5
     this.checkTokenMonitorAccess()
+    this.syncInstallState()
     // #endif
   },
   methods: {
@@ -208,9 +244,108 @@ export default {
     goLogin() {
       uni.reLaunch({ url: '/pages/login/login' })
     },
-    // 编辑资料：暂未实现，仅提示
+    // ==================== PWA 安装入口（H5） ====================
+    // 与 App.vue 的全局 PWA 支持联动：只读查询 + 用户点击触发安装，绝不自动弹出。
+    syncInstallState() {
+      // #ifdef H5
+      const app = getApp()
+      if (!app) return
+      if (app.pwaStandalone()) {
+        // 已运行于独立窗口（已安装）：显示已安装，不再提供安装操作
+        this.installText = '已安装到主屏幕'
+        return
+      }
+      if (app.pwaInstallable()) {
+        this.installText = '安装 BitLedger'
+        return
+      }
+      const isIOS = /iphone|ipad|ipod/i.test(typeof navigator !== 'undefined' ? navigator.userAgent : '')
+      if (isIOS) {
+        // iOS Safari：提示“分享 → 添加到主屏幕”
+        this.installText = '安装 BitLedger（iOS 需手动添加）'
+      } else {
+        // 其他浏览器：给菜单安装说明
+        this.installText = '安装 BitLedger'
+      }
+      // #endif
+    },
+    onInstallPwa() {
+      // #ifdef H5
+      const app = getApp()
+      if (!app) return
+      // standalone：已安装，隐藏安装操作（文案为“已安装”），点击仅提示
+      if (app.pwaStandalone()) {
+        uni.showToast({ title: '已安装到主屏幕', icon: 'none' })
+        return
+      }
+      // Android/桌面：调用 App 保存的 beforeinstallprompt（用户主动点击触发）
+      if (app.pwaInstallable()) {
+        const prompted = app.promptPwaInstall()
+        if (prompted) return
+      }
+      const isIOS = /iphone|ipad|ipod/i.test(typeof navigator !== 'undefined' ? navigator.userAgent : '')
+      if (isIOS) {
+        uni.showModal({
+          title: '安装 BitLedger',
+          content: 'iOS Safari 请使用“分享 → 添加到主屏幕”，将 BitLedger 添加到主屏幕后可全屏使用。',
+          showCancel: false,
+          confirmText: '知道了',
+        })
+        return
+      }
+      // 其他浏览器：菜单安装说明
+      uni.showModal({
+        title: '安装 BitLedger',
+        content: '请使用浏览器菜单中的“安装应用 / 添加到主屏幕”，将 BitLedger 安装到本机使用。',
+        showCancel: false,
+        confirmText: '知道了',
+      })
+      // #endif
+    },
     onEditProfile() {
-      uni.showToast({ title: '编辑资料开发中', icon: 'none' })
+      const current = this.userStore.userInfo || {}
+      const version = ++this.nicknameEditorVersion
+      this.nicknameEditor = { value: current.nickname || '', error: '', saving: false, userId: current.id, qualification: { gen: getSessionGeneration(), epoch: readSharedAuthEpoch() }, token: getAuthToken(), version }
+    },
+    closeNicknameEditor() {
+      if (this.nicknameEditor && !this.nicknameEditor.saving) {
+        this.nicknameEditor = null
+        this.nicknameEditorVersion++
+      }
+    },
+    async saveNickname() {
+      const editor = this.nicknameEditor
+      if (!editor || editor.saving) return
+      const nickname = (editor.value || '').trim()
+      if (!nickname) { editor.error = '昵称不能为空'; return }
+      if (nickname.length > 32) { editor.error = '昵称不能超过 32 个字符'; return }
+      if (nickname === ((this.userStore.userInfo && this.userStore.userInfo.nickname) || '')) { this.nicknameEditor = null; this.nicknameEditorVersion++; return }
+      const sameSession = () => this.nicknameEditor === editor && this.nicknameEditorVersion === editor.version && isQualificationCurrent(editor.qualification) && getAuthToken() === editor.token && this.userStore.userInfo && this.userStore.userInfo.id === editor.userId
+      const sameAccount = () => isQualificationCurrent(editor.qualification) && getAuthToken() === editor.token && this.userStore.userInfo && this.userStore.userInfo.id === editor.userId
+      if (!sameSession()) return
+      editor.saving = true
+      editor.error = ''
+      try {
+        await updateUserNickname(nickname)
+        if (!sameSession()) return
+        if (!this.userStore.patchCurrentNickname(nickname, editor.qualification, editor.token, editor.userId)) return
+        this.syncUserInfo()
+        this.nicknameEditor = null
+        const refreshVersion = ++this.nicknameEditorVersion
+        const refreshIsCurrent = () => this.nicknameEditorVersion === refreshVersion && sameAccount()
+        try {
+          await this.userStore.fetchMe({ bypassGate: true }, editor.qualification.gen, editor.qualification.epoch)
+          if (refreshIsCurrent()) this.syncUserInfo()
+        } catch (e) {
+          if (refreshIsCurrent()) uni.showToast({ title: '昵称已保存，资料刷新失败，请稍后重试', icon: 'none' })
+          return
+        }
+        if (refreshIsCurrent()) uni.showToast({ title: '昵称已更新', icon: 'none' })
+      } catch (e) {
+        if (sameSession()) editor.error = '保存失败，请检查网络后重试'
+      } finally {
+        if (sameSession()) editor.saving = false
+      }
     },
     goDashboard() {
       uni.navigateTo({ url: '/pages/dashboard/manage' })
@@ -266,6 +401,9 @@ export default {
     },
     goBackup() {
       uni.navigateTo({ url: '/pages/backup/index' })
+    },
+    goMcpToken() {
+      uni.navigateTo({ url: '/pages/security/mcp-token' })
     },
     onLogout() {
       uni.showModal({
@@ -545,4 +683,39 @@ export default {
   font-size: 24rpx;
   color: var(--text-tertiary);
 }
+.nickname-mask { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 40rpx; background: color-mix(in srgb, var(--text-primary) 45%, transparent); }
+.nickname-dialog { width: 100%; padding: 36rpx; border-radius: var(--radius-lg); background: var(--surface); color: var(--text-primary); }
+.nickname-title { display: block; font-size: 34rpx; font-weight: 600; }
+.nickname-label { display: block; margin-top: 28rpx; font-size: 26rpx; color: var(--text-secondary); }
+.nickname-input { margin-top: 12rpx; padding: 20rpx; border: 1rpx solid var(--border); border-radius: var(--radius-md); color: var(--text-primary); }
+.nickname-error { display: block; margin-top: 12rpx; color: var(--color-danger-600); }
+.nickname-feedback { display: block; margin-top: 12rpx; color: var(--text-secondary); }
+.nickname-actions { display: flex; justify-content: flex-end; gap: 32rpx; margin-top: 32rpx; }
+.nickname-cancel, .nickname-save { padding: 16rpx 24rpx; border-radius: var(--radius-md); }
+.nickname-save { background: var(--color-primary-500); color: var(--text-inverse); }
+
+/* #ifdef H5 */
+/* 宽屏普通浏览器：内容列限宽居中，菜单/网格仍用桌面宽度但不拉满屏阅读。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html:not(.bl-ios-standalone) .content {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 24px 24px 48px;
+  }
+  html:not(.bl-ios-standalone) .nickname-dialog {
+    max-width: 420px;
+  }
+  /* PC 统一字阶：正文 15px → 14px，区块标题 17px → 16px，徽标 10px → 12px；移动端 rpx 不动。 */
+  html:not(.bl-ios-standalone) .mine-page .menu-label {
+    font-size: var(--pc-font-body);
+  }
+  html:not(.bl-ios-standalone) .mine-page .not-login-title,
+  html:not(.bl-ios-standalone) .mine-page .nickname-title {
+    font-size: var(--pc-font-card-title);
+  }
+  html:not(.bl-ios-standalone) .mine-page .menu-badge {
+    font-size: var(--pc-font-caption);
+  }
+}
+/* #endif */
 </style>
