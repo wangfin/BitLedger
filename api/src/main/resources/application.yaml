@@ -38,7 +38,7 @@ server:
 # JWT 认证配置
 bitledger:
   jwt:
-    secret: ${JWT_SECRET:bitledger-dev-secret-2026} # JWT 签名密钥（开发占位默认值；生产环境务必用环境变量 JWT_SECRET 覆盖为 32 字节以上随机串）
+    secret: ${JWT_SECRET:} # JWT 签名密钥（仓内无默认值；dev/local 由仓外 BitLedger-local 配置或环境变量提供，生产用环境变量 JWT_SECRET 注入 32 字节以上随机串）
     expire-hours: 168 # token 有效期（小时），7 天（兼容旧配置，新流程不再持久化 7 天 token）
     access-expire-hours: ${JWT_ACCESS_EXPIRE_HOURS:12} # 访问令牌有效期（小时），适合内存使用；避免活跃记账时 15 分钟反复验证
   security:

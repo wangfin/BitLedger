@@ -8,12 +8,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * JwtProperties 校验测试
- * <p>验证：仅 prod profile 下强制 JWT_SECRET 非空、足够长度且不等于开发默认值（fail-closed）；
- * 非 prod 保持公共默认可启动；校验失败信息不泄露 secret 值。
+ * <p>验证：仅 prod profile 下强制 JWT_SECRET 非空且足够长度（fail-closed）；非 prod 不校验（密钥由仓外配置或环境变量提供）；
+ * 校验失败信息不泄露 secret 值。
  */
 class JwtPropertiesTest {
 
-    private static final String DEV_DEFAULT = "bitledger-dev-secret-2026";
+    /** 测试自带合成密钥（长度 > 32，非真实密钥、不入运行时配置） */
+    private static final String SYNTHETIC_SECRET = "synthetic-dev-only-secret-0123456789abcdef";
 
     private static JwtProperties props(String secret, String profile) {
         JwtProperties p = new JwtProperties();
@@ -55,22 +56,15 @@ class JwtPropertiesTest {
     }
 
     @Test
-    void prodProfile_devDefaultSecret_failsFast() {
-        JwtProperties p = props(DEV_DEFAULT, "prod");
-        IllegalStateException ex = assertThrows(IllegalStateException.class, p::validate);
-        assertTrue(ex.getMessage().contains("开发"), "使用开发占位默认值必须被拒绝");
-    }
-
-    @Test
     void prodProfile_validStrongSecret_ok() {
         JwtProperties p = props("0123456789abcdef0123456789abcdef", "prod");
         assertDoesNotThrow(p::validate);
     }
 
     @Test
-    void devProfile_devDefaultSecret_allowed() {
-        // 公共开发默认在 dev 继续可用
-        JwtProperties p = props(DEV_DEFAULT, "dev");
+    void devProfile_anySecret_allowed() {
+        // 非 prod 不做密钥校验（dev/local 密钥由仓外受保护配置或环境变量提供）
+        JwtProperties p = props(SYNTHETIC_SECRET, "dev");
         assertDoesNotThrow(p::validate);
     }
 
@@ -85,7 +79,7 @@ class JwtPropertiesTest {
 
     @Test
     void multiProfile_containsProd_failsFast() {
-        JwtProperties p = props(DEV_DEFAULT, "common,prod");
+        JwtProperties p = props("short-secret", "common,prod");
         IllegalStateException ex = assertThrows(IllegalStateException.class, p::validate);
         assertTrue(ex.getMessage().contains("JWT_SECRET"), "多 profile 含 prod 同样强制");
     }

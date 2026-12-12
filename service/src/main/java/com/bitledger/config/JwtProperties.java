@@ -6,17 +6,13 @@ import org.springframework.stereotype.Component;
 
 /**
  * JWT 配置属性（仅承载启动期 fail-fast 校验，不参与签发/解析）
- * <p>prod profile 下强制要求 {@code bitledger.jwt.secret} 非空、长度不小于 32 且不等于开发占位默认值，
- * 缺失或过弱直接拒绝启动（fail-closed）；非 prod（dev/local 等）保持公共默认值可启动。
+ * <p>prod profile 下强制要求 {@code bitledger.jwt.secret} 非空且长度不小于 32 字节，
+ * 缺失或过弱直接拒绝启动（fail-closed）；仓内不提供任何默认密钥，dev/local 的密钥由仓外受保护配置
+ * （{@code BitLedger-local/config/application-local.yaml}）或环境变量注入。
  * <p>安全：校验逻辑绝不打印/记录 secret 的值。
  */
 @Component
 public class JwtProperties {
-
-    /**
-     * 开发占位默认值（与 application.yaml 公共默认一致；prod 下视为不安全的默认，拒绝使用）
-     */
-    static final String DEV_DEFAULT_SECRET = "bitledger-dev-secret-2026";
 
     /**
      * prod 下 JWT 密钥最小长度（字节），与模板注释「32 字节以上随机串」一致
@@ -36,7 +32,7 @@ public class JwtProperties {
     private String activeProfile;
 
     /**
-     * prod profile 下校验 JWT_SECRET：非空、不等于开发占位默认值、长度足够；否则拒绝启动。
+     * prod profile 下校验 JWT_SECRET：非空且长度足够；否则拒绝启动。
      */
     @PostConstruct
     public void validate() {
@@ -46,10 +42,6 @@ public class JwtProperties {
         if (secret == null || secret.isBlank()) {
             throw new IllegalStateException(
                     "prod profile 下未配置 bitledger.jwt.secret（JWT_SECRET），拒绝启动：生产环境必须注入 32 字节以上随机串");
-        }
-        if (DEV_DEFAULT_SECRET.equals(secret)) {
-            throw new IllegalStateException(
-                    "prod profile 下 bitledger.jwt.secret（JWT_SECRET）使用了开发占位默认值，拒绝启动");
         }
         if (secret.getBytes(java.nio.charset.StandardCharsets.UTF_8).length < MIN_SECRET_LENGTH) {
             throw new IllegalStateException(
