@@ -82,6 +82,15 @@ export function getStatsScope(data = {}) {
 }
 
 /**
+ * 区间大额支出 Top N（仅支出账单）
+ * @param {Object} params { ledgerId, billTimeStart, billTimeEnd, limit }
+ * @returns {Promise<Array>} StatsTopExpenseVO[]: { billId, billTime, amount, categoryName, walletName }
+ */
+export function getTopExpenses(params = {}) {
+  return get('/stats/top-expenses', params)
+}
+
+/**
  * 首页头部月汇总
  * @param {Object} params { ledgerId, month? } month 缺省为当前月（yyyy-MM）
  * @returns {Promise<Object>} HomeSummaryVO: { totalExpense, totalIncome, balance, budgetRemain, hasBudget }

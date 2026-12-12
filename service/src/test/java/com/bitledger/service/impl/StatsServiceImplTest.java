@@ -4,6 +4,7 @@ import com.bitledger.enums.ErrorCodeConstants;
 import com.bitledger.mapper.StatsMapper;
 import com.bitledger.pojo.vo.DailyAverageVO;
 import com.bitledger.pojo.vo.StatsSummaryVO;
+import com.bitledger.pojo.vo.StatsTopExpenseVO;
 import com.bitledger.service.BudgetService;
 import com.bitledger.service.LedgerService;
 import com.bitledger.utils.ServiceException;
@@ -13,10 +14,14 @@ import org.mockito.Mockito;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -123,5 +128,53 @@ class StatsServiceImplTest {
         ServiceException e = assertThrows(ServiceException.class, () -> statsService.getDailyAverage(
                 10L, null, LocalDateTime.of(2026, 9, 1, 0, 0)));
         assertEquals(ErrorCodeConstants.STATS_TIME_RANGE_INVALID.getCode(), e.getCode());
+    }
+
+    @Test
+    void getTopExpenses_ownerCheckedAndDefaultLimitTenPassedToMapper() {
+        LocalDateTime start = LocalDateTime.of(2026, 9, 1, 0, 0);
+        LocalDateTime end = LocalDateTime.of(2026, 10, 1, 0, 0);
+        StatsTopExpenseVO row = new StatsTopExpenseVO();
+        row.setBillId(99L);
+        row.setAmount(new BigDecimal("88.00"));
+        when(statsMapper.selectTopExpenses(eq(10L), eq(start), eq(end), eq(10))).thenReturn(List.of(row));
+
+        List<StatsTopExpenseVO> result = statsService.getTopExpenses(10L, start, end, null);
+
+        assertEquals(1, result.size());
+        assertSame(row, result.get(0));
+        verify(ledgerService).validateLedgerOwner(10L);
+        verify(statsMapper).selectTopExpenses(10L, start, end, 10);
+    }
+
+    @Test
+    void getTopExpenses_rejectsLimitOutsideOneToTen() {
+        LocalDateTime start = LocalDateTime.of(2026, 9, 1, 0, 0);
+        LocalDateTime end = LocalDateTime.of(2026, 9, 2, 0, 0);
+        for (Integer limit : new Integer[] {0, 11, -1}) {
+            ServiceException e = assertThrows(ServiceException.class,
+                    () -> statsService.getTopExpenses(10L, start, end, limit));
+            assertEquals(ErrorCodeConstants.STATS_LIMIT_INVALID.getCode(), e.getCode());
+        }
+    }
+
+    @Test
+    void getTopExpenses_rejectsInvalidRangeBeforeQuery() {
+        LocalDateTime start = LocalDateTime.of(2026, 9, 2, 0, 0);
+        LocalDateTime end = LocalDateTime.of(2026, 9, 1, 0, 0);
+        ServiceException e = assertThrows(ServiceException.class,
+                () -> statsService.getTopExpenses(10L, start, end, 10));
+        assertEquals(ErrorCodeConstants.STATS_TIME_RANGE_INVALID.getCode(), e.getCode());
+        ServiceException nul = assertThrows(ServiceException.class,
+                () -> statsService.getTopExpenses(10L, null, end, 10));
+        assertEquals(ErrorCodeConstants.STATS_TIME_RANGE_INVALID.getCode(), nul.getCode());
+    }
+
+    @Test
+    void getTopExpenses_emptyResultBecomesEmptyList() {
+        when(statsMapper.selectTopExpenses(any(), any(), any(), any())).thenReturn(null);
+        List<StatsTopExpenseVO> result = statsService.getTopExpenses(10L,
+                LocalDateTime.of(2026, 9, 1, 0, 0), LocalDateTime.of(2026, 9, 2, 0, 0), 5);
+        assertEquals(0, result.size());
     }
 }

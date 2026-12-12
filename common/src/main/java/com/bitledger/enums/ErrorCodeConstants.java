@@ -107,6 +107,8 @@ public class ErrorCodeConstants {
     public static final ErrorCode STATS_TIME_RANGE_INVALID = new ErrorCode(1_005_000_001, "统计时间范围不正确");
     /** 统计粒度不正确 */
     public static final ErrorCode STATS_GRANULARITY_INVALID = new ErrorCode(1_005_000_002, "统计粒度不正确");
+    /** 统计条数不正确 */
+    public static final ErrorCode STATS_LIMIT_INVALID = new ErrorCode(1_005_000_003, "统计条数不正确，仅支持 1~10");
 
     // ========== 用户模块 1-006-000-000 ==========
     /** 用户不存在 */

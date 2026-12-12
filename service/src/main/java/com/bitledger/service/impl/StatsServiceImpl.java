@@ -18,6 +18,7 @@ import com.bitledger.pojo.vo.StatsScopeTagVO;
 import com.bitledger.pojo.vo.StatsScopeVO;
 import com.bitledger.pojo.vo.StatsSummaryVO;
 import com.bitledger.pojo.vo.StatsTagSummaryVO;
+import com.bitledger.pojo.vo.StatsTopExpenseVO;
 import com.bitledger.pojo.vo.StatsTrendVO;
 import com.bitledger.service.BudgetService;
 import com.bitledger.service.LedgerService;
@@ -74,6 +75,16 @@ public class StatsServiceImpl implements StatsService {
      * 多账本统计整页单次范围上限（天）：覆盖日/周/月/年周期，防止无界趋势/排名请求
      */
     private static final long MAX_SCOPE_DAYS = 366L;
+
+    /**
+     * 大额支出默认条数
+     */
+    private static final int TOP_EXPENSES_DEFAULT_LIMIT = 10;
+
+    /**
+     * 大额支出最大条数
+     */
+    private static final int TOP_EXPENSES_MAX_LIMIT = 10;
 
     @Resource
     private StatsMapper statsMapper;
@@ -550,6 +561,24 @@ public class StatsServiceImpl implements StatsService {
         vo.setAvgExpense(MoneyUtils.priceDivide(expense, BigDecimal.valueOf(days)));
         vo.setAvgIncome(MoneyUtils.priceDivide(income, BigDecimal.valueOf(days)));
         return vo;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public List<StatsTopExpenseVO> getTopExpenses(Long ledgerId, LocalDateTime start, LocalDateTime end, Integer limit) {
+        // 校验账本归属
+        ledgerService.validateLedgerOwner(ledgerId);
+        // start/end 非空与方向校验，口径与日均/趋势一致（左闭右开）
+        if (start == null || end == null || !end.isAfter(start)) {
+            throw ServiceExceptionUtil.exception(ErrorCodeConstants.STATS_TIME_RANGE_INVALID);
+        }
+        // 条数默认 10，显式越界拒绝（不静默截断）
+        int size = limit == null ? TOP_EXPENSES_DEFAULT_LIMIT : limit;
+        if (size < 1 || size > TOP_EXPENSES_MAX_LIMIT) {
+            throw ServiceExceptionUtil.exception(ErrorCodeConstants.STATS_LIMIT_INVALID);
+        }
+        List<StatsTopExpenseVO> list = statsMapper.selectTopExpenses(ledgerId, start, end, size);
+        return list == null ? new ArrayList<>() : list;
     }
 
     /**

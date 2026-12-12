@@ -13,8 +13,6 @@ import com.bitledger.pojo.vo.BudgetMonthVO;
 import com.bitledger.pojo.vo.BudgetProgressVO;
 import com.bitledger.pojo.vo.StatsCategorySummaryVO;
 import com.bitledger.pojo.vo.StatsSummaryVO;
-import com.bitledger.pojo.vo.StatsTrendVO;
-import com.bitledger.pojo.vo.dashboard.CalendarHeatmapCardVO;
 import com.bitledger.pojo.vo.dashboard.CategoryCompareCardVO;
 import com.bitledger.pojo.vo.dashboard.DashboardBundleVO;
 import com.bitledger.pojo.vo.dashboard.BudgetWarningCardVO;
@@ -106,7 +104,7 @@ class DashboardServiceImplTest {
     private List<DashboardCard> onlyBudgetCards(boolean month, boolean warning) {
         List<DashboardCard> rows = new ArrayList<>();
         for (String code : List.of("month_budget", "budget_warning", "month_expense", "month_income", "today", "last7", "category_pie",
-                "calendar_heatmap", "category_compare", "leaderboard")) {
+                "category_compare", "leaderboard")) {
             int enabled = code.equals("month_budget") ? (month ? 1 : 0)
                     : code.equals("budget_warning") ? (warning ? 1 : 0) : 0;
             rows.add(config(code, enabled, 0));
@@ -118,7 +116,7 @@ class DashboardServiceImplTest {
     private List<DashboardCard> onlyEnabled(String target) {
         List<DashboardCard> rows = new ArrayList<>();
         for (String code : List.of("month_budget", "month_expense", "month_income", "today", "last7", "category_pie",
-                "budget_warning", "calendar_heatmap", "category_compare", "leaderboard")) {
+                "budget_warning", "category_compare", "leaderboard")) {
             rows.add(config(code, code.equals(target) ? 1 : 0, 0));
         }
         return rows;
@@ -172,14 +170,14 @@ class DashboardServiceImplTest {
     void warningDefaultAndExplicitTogglePlusLegacyCardDefinitionsRemainCompatible() {
         when(cardMapper.selectList(any())).thenReturn(new ArrayList<>());
         List<?> all = service.listAllCards(1L);
-        assertEquals(15, all.size());
-        assertEquals(10L, all.stream().filter(x -> !((com.bitledger.pojo.vo.DashboardCardVO) x).getComingSoon()).count());
+        assertEquals(14, all.size());
+        assertEquals(9L, all.stream().filter(x -> !((com.bitledger.pojo.vo.DashboardCardVO) x).getComingSoon()).count());
         assertEquals(5L, all.stream().filter(x -> ((com.bitledger.pojo.vo.DashboardCardVO) x).getComingSoon()).count());
         com.bitledger.pojo.vo.DashboardCardVO warning = (com.bitledger.pojo.vo.DashboardCardVO) all.stream()
                 .filter(x -> "budget_warning".equals(((com.bitledger.pojo.vo.DashboardCardVO) x).getCardCode())).findFirst().orElseThrow();
         assertEquals(1, warning.getEnabled()); assertFalse(warning.getComingSoon());
-        // 新转真实的三张卡：默认启用且不再标记即将上线
-        for (String code : List.of("calendar_heatmap", "category_compare", "leaderboard")) {
+        // 两张新转真实的卡：默认启用且不再标记即将上线
+        for (String code : List.of("category_compare", "leaderboard")) {
             com.bitledger.pojo.vo.DashboardCardVO row = (com.bitledger.pojo.vo.DashboardCardVO) all.stream()
                     .filter(x -> code.equals(((com.bitledger.pojo.vo.DashboardCardVO) x).getCardCode())).findFirst().orElseThrow();
             assertEquals(1, row.getEnabled(), code + " default enabled");
@@ -195,12 +193,11 @@ class DashboardServiceImplTest {
         assertNotNull(defaults.getMonthBudget());
         assertNotNull(defaults.getMonthExpense()); assertNotNull(defaults.getMonthIncome());
         assertNotNull(defaults.getToday()); assertNotNull(defaults.getLast7()); assertNotNull(defaults.getCategoryPie());
-        assertNotNull(defaults.getCalendarHeatmap());
         assertNotNull(defaults.getLeaderboard());
         assertNotNull(defaults.getCategoryCompare());
         verify(budgetService, times(1)).getMonthProgress(eq(1L), eq(YearMonth.now().toString()));
         List<String> realCodes = List.of("month_budget", "month_expense", "month_income", "today", "last7", "category_pie",
-                "budget_warning", "calendar_heatmap", "category_compare", "leaderboard");
+                "budget_warning", "category_compare", "leaderboard");
         List<DashboardCard> explicit = new ArrayList<>();
         for (int i = 0; i < realCodes.size(); i++) explicit.add(config(realCodes.get(i), i % 2, 20 + i));
         when(cardMapper.selectList(any())).thenReturn(explicit);
@@ -289,45 +286,6 @@ class DashboardServiceImplTest {
                 .map(BudgetProgressVO::getBudgetId).toList());
         when(budgetService.getMonthProgress(anyLong(), anyString())).thenReturn(null);
         assertNull(service.getBundle(7L).getBudgetWarning());
-    }
-
-    @Test
-    void calendarHeatmapKeepsEveryDayOfMonthAndFillsMissingDaysWithZero() {
-        YearMonth month = YearMonth.now();
-        when(cardMapper.selectList(any())).thenReturn(onlyEnabled("calendar_heatmap"));
-        StatsSummaryVO summary = new StatsSummaryVO();
-        summary.setTotalExpense(new BigDecimal("125.5"));
-        summary.setTotalIncome(new BigDecimal("300"));
-        when(statsMapper.selectSummary(any(), any(), any())).thenReturn(summary);
-        StatsTrendVO first = new StatsTrendVO();
-        first.setPeriod(month.atDay(1).toString());
-        first.setExpenseAmount(new BigDecimal("20.125"));
-        StatsTrendVO third = new StatsTrendVO();
-        third.setPeriod(month.atDay(3).toString());
-        third.setIncomeAmount(new BigDecimal("100"));
-        when(statsMapper.selectTrend(eq(1L), eq("day"), any(), any())).thenReturn(List.of(first, third));
-
-        CalendarHeatmapCardVO vo = service.getBundle(1L).getCalendarHeatmap();
-        assertEquals(month.toString(), vo.getMonth());
-        assertEquals(new BigDecimal("125.50"), vo.getTotalExpense());
-        assertEquals(new BigDecimal("300.00"), vo.getTotalIncome());
-        assertEquals(month.lengthOfMonth(), vo.getDays().size());
-        assertEquals(month.atDay(1).toString(), vo.getDays().get(0).getDate());
-        assertEquals(new BigDecimal("20.13"), vo.getDays().get(0).getExpense());
-        assertEquals(new BigDecimal("0.00"), vo.getDays().get(0).getIncome());
-        // 2 号无账单：补 0 而不是缺失
-        assertEquals(month.atDay(2).toString(), vo.getDays().get(1).getDate());
-        assertEquals(0, vo.getDays().get(1).getExpense().compareTo(BigDecimal.ZERO));
-        assertEquals(month.atDay(3).toString(), vo.getDays().get(2).getDate());
-        assertEquals(new BigDecimal("100.00"), vo.getDays().get(2).getIncome());
-        assertEquals(month.atDay(month.lengthOfMonth()).toString(), vo.getDays().get(vo.getDays().size() - 1).getDate());
-        // 空数据：仍返回整月 0 值
-        when(statsMapper.selectSummary(any(), any(), any())).thenReturn(null);
-        when(statsMapper.selectTrend(any(), any(), any(), any())).thenReturn(null);
-        CalendarHeatmapCardVO empty = service.getBundle(1L).getCalendarHeatmap();
-        assertEquals(month.lengthOfMonth(), empty.getDays().size());
-        assertEquals(0, empty.getTotalExpense().compareTo(BigDecimal.ZERO));
-        assertEquals(0, empty.getDays().get(0).getExpense().compareTo(BigDecimal.ZERO));
     }
 
     @Test

@@ -20,13 +20,13 @@ function pageOptions(api = {}) {
     'getWalletList', 'getCategoryPage', 'getDashboardBundle', 'listDashboardCards', 'getHomeSummary', 'purifySuggest', 'purifyBatch',
     'useLedgerStore', 'useUserStore', 'handleError', 'uni', 'MonthBudgetCard', 'MonthExpenseCard', 'MonthIncomeCard', 'TodayCard',
     'Last7DaysCard', 'CategoryPieCard', 'BudgetWarningCard', 'CategoryIcon', 'DesktopTabNav', 'DesktopLedgerPicker', 'SCOPE_CURRENT', 'SCOPE_ALL', 'SCOPE_IDS', 'useLedgerScopeStore',
-    'CalendarHeatmapCard', 'LeaderboardCard', 'CategoryCompareCard']
+    'LeaderboardCard', 'CategoryCompareCard']
   const values = [formatModule.formatYuan, formatModule.formatDate, () => '', async () => ({}), async () => ({}),
     api.importBillFile || (async () => ({ success: 1, skipped: 0 })), async () => ({}), async () => [], async () => ({ list: [] }),
     api.getDashboardBundle || (async () => ({})), api.listDashboardCards || (async () => []), async () => ({}), async () => ({}), async () => ({}),
     () => ({}), () => ({ whenReady: async () => 'ready', isLogin: true }), () => {}, api.uni || { navigateTo() {}, showToast() {}, stopPullDownRefresh() {} },
     {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, 'current', 'all', 'ids', () => ({ mode: 'current', fixedIds: [], ensureSession() {} }),
-    {}, {}, {}]
+    {}, {}]
   return loadOptions(page, params, values)
 }
 function manageOptions(api = {}) {

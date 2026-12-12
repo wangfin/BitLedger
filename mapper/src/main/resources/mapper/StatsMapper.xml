@@ -71,6 +71,26 @@
         ORDER BY totalAmount DESC
     </select>
 
+    <!-- 大额支出 Top N：金额降序，分类/钱包仅带当前账单关联名称 -->
+    <select id="selectTopExpenses" resultType="com.bitledger.pojo.vo.StatsTopExpenseVO">
+        SELECT b.id AS billId,
+               b.bill_time AS billTime,
+               b.amount AS amount,
+               c.name AS categoryName,
+               w.name AS walletName
+        FROM bill b
+        LEFT JOIN category c ON c.id = b.category_id AND c.deleted = 0
+        LEFT JOIN wallet w ON w.id = b.wallet_id AND w.deleted = 0
+        WHERE b.ledger_id = #{ledgerId}
+          AND b.deleted = 0
+          AND b.bill_time &gt;= #{billTimeStart}
+          AND b.bill_time &lt; #{billTimeEnd}
+          AND b.type = 1
+          AND b.exclude_from_stat = 0
+        ORDER BY b.amount DESC, b.bill_time DESC, b.id DESC
+        LIMIT #{limit}
+    </select>
+
     <!-- 多账本区间汇总：口径与 selectSummary 完全一致，仅把单账本等值条件改为显式非空 IN -->
     <select id="selectScopeSummary" resultType="com.bitledger.pojo.vo.StatsSummaryVO">
         SELECT IFNULL(SUM(CASE WHEN b.type = 1 THEN b.amount ELSE 0 END), 0) AS totalExpense,

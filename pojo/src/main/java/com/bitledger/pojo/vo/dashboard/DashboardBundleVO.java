@@ -44,11 +44,6 @@ public class DashboardBundleVO {
     private CategoryPieCardVO categoryPie;
 
     /**
-     * 记账日历热力图卡
-     */
-    private CalendarHeatmapCardVO calendarHeatmap;
-
-    /**
      * 分类排行卡
      */
     private LeaderboardCardVO leaderboard;

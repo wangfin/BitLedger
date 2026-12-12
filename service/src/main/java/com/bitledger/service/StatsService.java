@@ -11,6 +11,7 @@ import com.bitledger.pojo.vo.StatsCategorySummaryVO;
 import com.bitledger.pojo.vo.StatsScopeVO;
 import com.bitledger.pojo.vo.StatsSummaryVO;
 import com.bitledger.pojo.vo.StatsTagSummaryVO;
+import com.bitledger.pojo.vo.StatsTopExpenseVO;
 import com.bitledger.pojo.vo.StatsTrendVO;
 
 import java.time.LocalDateTime;
@@ -106,5 +107,16 @@ public interface StatsService {
      * @return 区间日均收支
      */
     DailyAverageVO getDailyAverage(Long ledgerId, LocalDateTime start, LocalDateTime end);
+
+    /**
+     * 获得区间大额支出 Top N（仅支出账单）
+     *
+     * @param ledgerId 账本编号
+     * @param start    统计开始时间（含）
+     * @param end      统计结束时间（不含）
+     * @param limit    返回条数（为空默认 10，仅支持 1~10）
+     * @return 支出账单列表，按金额降序
+     */
+    List<StatsTopExpenseVO> getTopExpenses(Long ledgerId, LocalDateTime start, LocalDateTime end, Integer limit);
 
 }

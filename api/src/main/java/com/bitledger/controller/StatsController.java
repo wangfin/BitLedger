@@ -11,6 +11,7 @@ import com.bitledger.pojo.vo.StatsCategorySummaryVO;
 import com.bitledger.pojo.vo.StatsScopeVO;
 import com.bitledger.pojo.vo.StatsSummaryVO;
 import com.bitledger.pojo.vo.StatsTagSummaryVO;
+import com.bitledger.pojo.vo.StatsTopExpenseVO;
 import com.bitledger.pojo.vo.StatsTrendVO;
 import com.bitledger.service.StatsService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -101,6 +102,15 @@ public class StatsController {
                                           @RequestParam("start") @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime start,
                                           @RequestParam("end") @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime end) {
         return statsService.getDailyAverage(ledgerId, start, end);
+    }
+
+    @GetMapping("/top-expenses")
+    @Operation(summary = "获得区间大额支出 Top N（仅支出账单，金额降序）")
+    public List<StatsTopExpenseVO> getTopExpenses(@RequestParam("ledgerId") Long ledgerId,
+                                                  @RequestParam("billTimeStart") @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime billTimeStart,
+                                                  @RequestParam("billTimeEnd") @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime billTimeEnd,
+                                                  @RequestParam(value = "limit", required = false) Integer limit) {
+        return statsService.getTopExpenses(ledgerId, billTimeStart, billTimeEnd, limit);
     }
 
 }

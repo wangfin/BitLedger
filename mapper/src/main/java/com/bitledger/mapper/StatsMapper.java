@@ -6,6 +6,7 @@ import com.bitledger.pojo.vo.StatsScopeCategoryVO;
 import com.bitledger.pojo.vo.StatsScopeTagVO;
 import com.bitledger.pojo.vo.StatsSummaryVO;
 import com.bitledger.pojo.vo.StatsTagSummaryVO;
+import com.bitledger.pojo.vo.StatsTopExpenseVO;
 import com.bitledger.pojo.vo.StatsTrendVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -66,6 +67,20 @@ public interface StatsMapper extends MyMapper<Bill> {
      * @return 标签收支统计列表
      */
     List<StatsTagSummaryVO> selectTagSummary(@Param("ledgerId") Long ledgerId, @Param("type") Integer type, @Param("billTimeStart") LocalDateTime billTimeStart, @Param("billTimeEnd") LocalDateTime billTimeEnd);
+
+    /**
+     * 按金额降序统计某账本在时间区间内的支出账单（大额支出 Top N）
+     *
+     * @param ledgerId      账本编号
+     * @param billTimeStart 统计开始时间（含）
+     * @param billTimeEnd   统计结束时间（不含）
+     * @param limit         返回条数（调用方保证 1~10）
+     * @return 支出账单列表，金额降序
+     */
+    List<StatsTopExpenseVO> selectTopExpenses(@Param("ledgerId") Long ledgerId,
+                                              @Param("billTimeStart") LocalDateTime billTimeStart,
+                                              @Param("billTimeEnd") LocalDateTime billTimeEnd,
+                                              @Param("limit") Integer limit);
 
     /**
      * 汇总多个账本在时间区间内的收支总额（与单账本 selectSummary 同口径）

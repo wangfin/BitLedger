@@ -92,6 +92,7 @@
                   'day-makeup': day.holidayKind === 'makeup'
                 }"
                 :aria-label="dayAria(day)"
+                :style="heatStyle(day)"
                 @tap="selectDay(day)" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80"
               >
                 <text v-if="day.holidayTag" class="day-tag" :class="'day-tag-' + day.holidayKind">{{ day.holidayTag }}</text>
@@ -221,6 +222,7 @@
 <script>
 import { useLedgerStore } from '@/store/ledger'
 import { useLedgerScopeStore, SCOPE_CURRENT, SCOPE_ALL, SCOPE_IDS } from '@/store/ledgerScope'
+import { useThemeStore } from '@/store/theme'
 import { getSessionGeneration } from '@/utils/authToken'
 import { handleError } from '@/utils/error'
 import { formatYuan, formatDate } from '@/utils/format'
@@ -236,6 +238,22 @@ import DesktopLedgerPicker from '@/components/DesktopLedgerPicker.vue'
 
 const DAY_PAGE_SIZE = 50
 const SCOPE_INVALID_CODE = 1002000005
+
+// 热力色阶透明度（与首页旧热力图一致）：日号文字在浅/深底上仍可读
+const HEAT_LEVEL_ALPHA = [0.10, 0.22, 0.34, 0.46]
+
+// 主题 → 主色映射（与 theme.css --color-primary-500 保持一致）
+function themePrimary(theme) {
+  if (theme === 'D') return '#5E5CE6'
+  if (theme === 'E') return '#F97316'
+  if (theme === 'C') return '#8B6F47'
+  if (theme === 'B') return '#171717'
+  return '#2563EB' // A
+}
+
+function hexToRgb(hex) {
+  return [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16))
+}
 
 function sameIdSet(a, b) {
   const left = (a || []).map(String)
@@ -359,9 +377,17 @@ export default {
     dayPageCount() {
       return Math.max(1, Math.ceil(this.dayTotal / this.dayPageSize))
     },
+    // 当月单日最高支出，用于热力色阶归一
+    maxDayExpense() {
+      return this.cells.reduce((max, day) => {
+        const value = day ? Number(day.expense) : 0
+        return Number.isFinite(value) && value > max ? value : max
+      }, 0)
+    },
   },
   created() {
     this.ledgerStore = useLedgerStore()
+    this.themeStore = useThemeStore()
     this.scopeStore = useLedgerScopeStore()
     this.syncActiveScope()
     this.buildCells()
@@ -894,6 +920,18 @@ export default {
     },
     isToday(dateStr) {
       return dateStr === formatDate(new Date(), 'YYYY-MM-DD')
+    },
+    // 日格子热力底色：按当日支出/当月最高支出映射 4 档；空日、零支出、选中日保持原底。
+    // 用 background-image 叠加在既有 background-color 之上，不覆盖选中/节假日样式，也不改布局。
+    heatStyle(day) {
+      if (!day || this.selectedDate === day.dateStr) return null
+      const value = Number(day.expense) || 0
+      if (!this.maxDayExpense || value <= 0) return null
+      const ratio = value / this.maxDayExpense
+      const level = ratio >= 0.75 ? 4 : ratio >= 0.5 ? 3 : ratio >= 0.25 ? 2 : 1
+      const [r, g, b] = hexToRgb(themePrimary(this.themeStore ? this.themeStore.theme : 'A'))
+      const alpha = HEAT_LEVEL_ALPHA[level - 1]
+      return { backgroundImage: `linear-gradient(rgba(${r}, ${g}, ${b}, ${alpha}), rgba(${r}, ${g}, ${b}, ${alpha}))` }
     },
     dayAria(day) {
       const parts = [day.dateStr]

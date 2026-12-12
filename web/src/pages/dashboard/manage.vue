@@ -4,7 +4,7 @@
 
     <view class="manage-body">
       <view class="summary-bar">
-        <text class="summary-text">已开启 <text class="summary-num">{{ enabledCount }}</text>/15</text>
+        <text class="summary-text">已开启 <text class="summary-num">{{ enabledCount }}</text>/14</text>
         <text v-if="saving" class="summary-saving">保存中…</text>
       </view>
 
@@ -148,8 +148,6 @@ export default {
                   ? '本月分类支出占比'
                   : card.cardCode === 'budget_warning'
                     ? '本月总预算与分类预算预警'
-                  : card.cardCode === 'calendar_heatmap'
-                    ? '本月每日记账热力'
                   : card.cardCode === 'category_compare'
                     ? '本月与上月分类支出对比'
                   : card.cardCode === 'leaderboard'

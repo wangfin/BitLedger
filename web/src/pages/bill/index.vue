@@ -16,7 +16,7 @@
       月度卡片仍为当前操作账本本月数据
     </view>
 
-    <!-- 数据小卡片（按 cards/list 中 enabled=true、comingSoon=false、sort 升序渲染对应 10 个真实组件） -->
+    <!-- 数据小卡片（按 cards/list 中 enabled=true、comingSoon=false、sort 升序渲染对应 9 个真实组件） -->
     <view v-if="mainDashboardCards.length" class="dashboard-cards">
       <component
         v-for="card in mainDashboardCards"
@@ -24,7 +24,6 @@
         :key="card.cardCode"
         :data="card.data"
         @tap="onCardTap(card.cardCode)"
-        @drill-day="onHeatmapDay"
         @drill-category="onLeaderboardCategory"
       />
     </view>
@@ -247,7 +246,6 @@
         :key="card.cardCode"
         :data="card.data"
         @tap="onCardTap(card.cardCode)"
-        @drill-day="onHeatmapDay"
         @drill-category="onLeaderboardCategory"
       />
     </view>
@@ -435,7 +433,6 @@ import TodayCard from '@/components/dashboard/TodayCard.vue'
 import Last7DaysCard from '@/components/dashboard/Last7DaysCard.vue'
 import CategoryPieCard from '@/components/dashboard/CategoryPieCard.vue'
 import BudgetWarningCard from '@/components/dashboard/BudgetWarningCard.vue'
-import CalendarHeatmapCard from '@/components/dashboard/CalendarHeatmapCard.vue'
 import LeaderboardCard from '@/components/dashboard/LeaderboardCard.vue'
 import CategoryCompareCard from '@/components/dashboard/CategoryCompareCard.vue'
 import CategoryIcon from '@/components/CategoryIcon.vue'
@@ -464,7 +461,7 @@ function isScopeFilterInvalidError(err) {
   return Number(err && err.code) === SCOPE_FILTER_INVALID_CODE
 }
 
-// 卡片 code → 组件（仅 10 张真实卡；5 张 comingSoon 占位卡不在首页出现）
+// 卡片 code → 组件（仅 9 张真实卡；5 张 comingSoon 占位卡不在首页出现）
 const CARD_COMPONENT_MAP = {
   month_budget: MonthBudgetCard,
   month_expense: MonthExpenseCard,
@@ -473,7 +470,6 @@ const CARD_COMPONENT_MAP = {
   last7: Last7DaysCard,
   category_pie: CategoryPieCard,
   budget_warning: BudgetWarningCard,
-  calendar_heatmap: CalendarHeatmapCard,
   leaderboard: LeaderboardCard,
   category_compare: CategoryCompareCard,
 }
@@ -487,17 +483,16 @@ const CARD_BUNDLE_KEY = {
   last7: 'last7',
   category_pie: 'categoryPie',
   budget_warning: 'budgetWarning',
-  calendar_heatmap: 'calendarHeatmap',
   leaderboard: 'leaderboard',
   category_compare: 'categoryCompare',
 }
 
 export default {
   name: 'BillIndex',
-  components: { MonthBudgetCard, MonthExpenseCard, MonthIncomeCard, TodayCard, Last7DaysCard, CategoryPieCard, BudgetWarningCard, CalendarHeatmapCard, LeaderboardCard, CategoryCompareCard, CategoryIcon, DesktopTabNav, DesktopLedgerPicker },
+  components: { MonthBudgetCard, MonthExpenseCard, MonthIncomeCard, TodayCard, Last7DaysCard, CategoryPieCard, BudgetWarningCard, LeaderboardCard, CategoryCompareCard, CategoryIcon, DesktopTabNav, DesktopLedgerPicker },
   data() {
     return {
-      dashboardBundle: null, // 首页 dashboard 数据（bundle 聚合，10 张真实卡数据源）
+      dashboardBundle: null, // 首页 dashboard 数据（bundle 聚合，9 张真实卡数据源）
       dashboardCards: [], // 首页待渲染卡片（cards/list 过滤 enabled=true、comingSoon=false、按 sort 升序）
       cardComponentMap: CARD_COMPONENT_MAP, // 卡片 code → 组件（模板 :is 用）
       typeTabs: [
@@ -837,7 +832,7 @@ export default {
       const stale = () => seq !== this.dashboardRequestSeq || ledgerId !== this.currentLedgerId
       let bundle = null
       try {
-        // 1) bundle：10 张真实卡的数据聚合
+        // 1) bundle：9 张真实卡的数据聚合
         bundle = (await getDashboardBundle(ledgerId)) || {}
         if (stale()) return
         this.dashboardBundle = bundle
@@ -882,32 +877,6 @@ export default {
         fail: () => {
           uni.showToast({ title: '打开预算失败，请重试', icon: 'none' })
         },
-      })
-    },
-    // 热力图单日：PC 跳搜索当日账单；移动端进日历 tab（首页不承载整月日历）
-    onHeatmapDay(date) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return
-      if (!this.desktopEnabled) {
-        uni.switchTab({
-          url: '/pages/calendar/index',
-          fail: () => {
-            uni.showToast({ title: '打开日历失败，请重试', icon: 'none' })
-          },
-        })
-        return
-      }
-      const ledgerId = this.currentLedgerId
-      if (!ledgerId) {
-        uni.showToast({ title: '请先选择账本', icon: 'none' })
-        return
-      }
-      const [year, month, day] = date.split('-').map(Number)
-      const end = formatDate(new Date(year, month - 1, day + 1), 'YYYY-MM-DD')
-      this.openSearchDrill({
-        dateStart: `${date} 00:00:00`,
-        dateEnd: `${end} 00:00:00`,
-        ledgerId,
-        title: `${date.slice(5)} 账单`,
       })
     },
     // 排行分类：PC 点击行跳该分类当月账单（移动端不提供下钻）

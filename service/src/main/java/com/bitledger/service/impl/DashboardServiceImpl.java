@@ -15,10 +15,8 @@ import com.bitledger.pojo.vo.BudgetProgressVO;
 import com.bitledger.pojo.vo.DashboardCardVO;
 import com.bitledger.pojo.vo.StatsCategorySummaryVO;
 import com.bitledger.pojo.vo.StatsSummaryVO;
-import com.bitledger.pojo.vo.StatsTrendVO;
 import com.bitledger.pojo.vo.dashboard.CategoryPieCardVO;
 import com.bitledger.pojo.vo.dashboard.BudgetWarningCardVO;
-import com.bitledger.pojo.vo.dashboard.CalendarHeatmapCardVO;
 import com.bitledger.pojo.vo.dashboard.CategoryCompareCardVO;
 import com.bitledger.pojo.vo.dashboard.DashboardBundleVO;
 import com.bitledger.pojo.vo.dashboard.Last7DaysCardVO;
@@ -99,7 +97,7 @@ public class DashboardServiceImpl implements DashboardService {
     private static final int BUDGET_WARNING_TOP_N = 3;
 
     /**
-     * 15 张卡片定义（10 真实 + 5 占位）
+     * 14 张卡片定义（9 真实 + 5 占位）
      */
     private static final List<CardDef> CARD_DEFS = buildCardDefs();
 
@@ -163,9 +161,6 @@ public class DashboardServiceImpl implements DashboardService {
         }
         if (enabledCodes.contains("category_pie")) {
             vo.setCategoryPie(buildCategoryPie(ledgerId));
-        }
-        if (enabledCodes.contains("calendar_heatmap")) {
-            vo.setCalendarHeatmap(buildCalendarHeatmap(ledgerId, current));
         }
         if (enabledCodes.contains("leaderboard")) {
             vo.setLeaderboard(buildLeaderboard(ledgerId, current));
@@ -597,40 +592,6 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     /**
-     * 记账日历热力图卡：与 /stats/calendar-month 同口径（StatsMapper 按月汇总 + 按日趋势），
-     * 补全当月 1 号至月末每一天，空日为 0。
-     */
-    private CalendarHeatmapCardVO buildCalendarHeatmap(Long ledgerId, YearMonth current) {
-        LocalDateTime start = current.atDay(1).atStartOfDay();
-        LocalDateTime end = current.plusMonths(1).atDay(1).atStartOfDay();
-        StatsSummaryVO summary = statsMapper.selectSummary(ledgerId, start, end);
-        List<StatsTrendVO> trends = statsMapper.selectTrend(ledgerId, "day", start, end);
-        Map<String, StatsTrendVO> trendMap = new HashMap<>();
-        if (trends != null) {
-            for (StatsTrendVO t : trends) {
-                trendMap.put(t.getPeriod(), t);
-            }
-        }
-        List<CalendarHeatmapCardVO.DayPoint> days = new ArrayList<>();
-        LocalDate cursor = current.atDay(1);
-        while (cursor.getMonth() == current.getMonth()) {
-            CalendarHeatmapCardVO.DayPoint point = new CalendarHeatmapCardVO.DayPoint();
-            point.setDate(cursor.format(DATE_FORMATTER));
-            StatsTrendVO t = trendMap.get(point.getDate());
-            point.setExpense(MoneyUtils.priceScale(t == null ? null : t.getExpenseAmount()));
-            point.setIncome(MoneyUtils.priceScale(t == null ? null : t.getIncomeAmount()));
-            days.add(point);
-            cursor = cursor.plusDays(1);
-        }
-        CalendarHeatmapCardVO vo = new CalendarHeatmapCardVO();
-        vo.setMonth(current.toString());
-        vo.setTotalExpense(MoneyUtils.priceScale(summary == null ? null : summary.getTotalExpense()));
-        vo.setTotalIncome(MoneyUtils.priceScale(summary == null ? null : summary.getTotalIncome()));
-        vo.setDays(days);
-        return vo;
-    }
-
-    /**
      * 分类排行卡：复用分类汇总 SQL（支出分类，金额降序），取 Top 8 并计算占比。
      */
     private LeaderboardCardVO buildLeaderboard(Long ledgerId, YearMonth current) {
@@ -766,7 +727,7 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     /**
-     * 15 张卡片定义：10 真实 + 5 占位（即将上线）
+     * 14 张卡片定义：9 真实 + 5 占位（即将上线）
      */
     private static List<CardDef> buildCardDefs() {
         List<CardDef> defs = new ArrayList<>();
@@ -776,7 +737,6 @@ public class DashboardServiceImpl implements DashboardService {
         defs.add(new CardDef("today", "今日", "metrics", true));
         defs.add(new CardDef("last7", "近7日", "chart", true));
         defs.add(new CardDef("category_pie", "分类占比", "chart", true));
-        defs.add(new CardDef("calendar_heatmap", "记账日历热力图", "chart", true));
         defs.add(new CardDef("category_compare", "分类对比", "chart", true));
         // 5 张占位卡（即将上线）
         defs.add(new CardDef("asset_trend", "资产走势", "chart", false));

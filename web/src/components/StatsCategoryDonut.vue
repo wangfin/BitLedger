@@ -136,12 +136,6 @@
           <text class="legend-amount">{{ formatAmount(item.cents) }}</text>
           <text class="legend-ratio">{{ ratioText(item.cents, displayTotalCents) }}</text>
         </button>
-        <view v-if="otherItem" class="other-row" :class="{ 'legend-preview': previewKey === 'other', 'legend-dim': previewKey && previewKey !== 'other' }" @mouseenter="previewKey = 'other'" @mouseleave="clearPreview('other')">
-          <text class="legend-dot" :class="otherItem.rankClass" aria-hidden="true">●</text>
-          <text class="legend-name">其余 {{ otherItem.count }} 类</text>
-          <text class="legend-amount">{{ formatAmount(otherItem.cents) }}</text>
-          <text class="legend-ratio">{{ ratioText(otherItem.cents, displayTotalCents) }}</text>
-        </view>
         <view v-if="!displayedItems.length && amountValid" class="empty-chart">暂无可显示的分类金额</view>
         <view v-if="!amountValid" class="empty-chart">分类金额不可计算，未生成比例图</view>
       </view>
@@ -251,24 +245,11 @@ export default {
       return this.selectedItems.slice().sort((a, b) => (b.cents || 0) - (a.cents || 0) || a.order - b.order)
     },
     displayedItems() {
-      return this.topItems.slice(0, 6).map((item, index) => ({ ...item, rankClass: this.rankClass(index) }))
-    },
-    otherItem() {
-      if (this.topItems.length <= 6) return null
-      let cents = 0
-      for (const item of this.topItems.slice(6)) {
-        if (item.cents === null) return { key: 'other', count: this.topItems.length - 6, cents: null, rankClass: this.rankClass(6) }
-        cents = safeAdd(cents, item.cents)
-        if (cents === null) return { key: 'other', count: this.topItems.length - 6, cents: null, rankClass: this.rankClass(6) }
-      }
-      return { key: 'other', count: this.topItems.length - 6, cents, rankClass: this.rankClass(6) }
+      return this.topItems.map((item, index) => ({ ...item, rankClass: this.rankClass(index) }))
     },
     sectors() {
       if (!this.amountValid || !Number.isSafeInteger(this.displayTotalCents) || this.displayTotalCents <= 0) return []
-      const entries = [
-        ...this.displayedItems.map(item => ({ ...item })),
-        ...(this.otherItem ? [{ ...this.otherItem, name: `其余 ${this.otherItem.count} 类` }] : []),
-      ].filter(item => item.cents > 0)
+      const entries = this.displayedItems.map(item => ({ ...item })).filter(item => item.cents > 0)
       let angle = -90
       return entries.map((item) => {
         const portion = item.cents / this.displayTotalCents
@@ -278,8 +259,7 @@ export default {
       })
     },
     previewItem() {
-      const items = [...this.displayedItems, ...(this.otherItem ? [{ ...this.otherItem, name: `其余 ${this.otherItem.count} 类` }] : [])]
-      return items.find(item => item.key === this.previewKey) || null
+      return this.displayedItems.find(item => item.key === this.previewKey) || null
     },
     pickerItems() {
       const query = this.searchText.trim().toLocaleLowerCase()
@@ -308,9 +288,9 @@ export default {
     itemsAtLevel(level) {
       return level === 'parent' ? this.parentRows(this.resolvedRows) : this.childRows(this.resolvedRows)
     },
-    // 扇区/图例 aria：下钻可用时补充说明（父类聚合与“其余 N 类”不可下钻）
+    // 扇区/图例 aria：下钻可用时补充说明（一级分类聚合不可下钻）
     drillAriaSuffix(item) {
-      if (!this.drillable || item.key === 'other') return ''
+      if (!this.drillable) return ''
       return this.level === 'child' && item.categoryId ? '，按 Enter 查看该分类账单' : '，一级分类聚合不可下钻'
     },
     sectorAria(sector) {
@@ -319,7 +299,7 @@ export default {
     legendAria(item) {
       return `${item.name}，${this.formatAmount(item.cents)}，${this.ratioText(item.cents, this.displayTotalCents)}${this.drillAriaSuffix(item)}`
     },
-    // 分类下钻：仅二级（单分类）扇区/图例可下钻；一级聚合与其余 N 类不可下钻
+    // 分类下钻：仅二级（单分类）扇区/图例可下钻；一级聚合不可下钻
     // 后端 /bill/page 的 categoryId 为精确匹配（不含子类），父类聚合扇区无法用现有参数正确过滤
     onSectorActivate(sector) {
       this.activateDrill(sector)
@@ -328,7 +308,7 @@ export default {
       this.activateDrill(item)
     },
     activateDrill(item) {
-      if (!this.drillable || !item || item.key === 'other') return
+      if (!this.drillable || !item) return
       if (this.level !== 'child') {
         uni.showToast({ title: '一级分类请切换二级后下钻', icon: 'none' })
         return
@@ -336,7 +316,8 @@ export default {
       if (!item.categoryId || item.unresolved) return
       this.$emit('drill-category', { categoryId: String(item.categoryId), name: item.name, level: this.level })
     },
-    rankClass(index) { return index >= 6 ? 'rank-rest' : `rank-${index + 1}` },
+    // 全量展示后色阶在 6 档间循环，避免第 7 类起统一灰点无法区分
+    rankClass(index) { return `rank-${index % 6 + 1}` },
     formatAmount(cents) { return cents === null ? '金额不可用' : this.formatYuan(cents / 100) },
     ratioText(cents, total) {
       if (!this.amountValid || !Number.isSafeInteger(cents) || !Number.isSafeInteger(total) || total <= 0) return '—'
@@ -519,8 +500,8 @@ export default {
 .center-name { max-width:100%; color:var(--text-secondary); font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .center-amount { margin-top:4px; color:var(--text-primary); font-size:19px; font-weight:650; font-variant-numeric:tabular-nums; }
 .center-ratio { margin-top:2px; color:var(--color-primary-600); font-size:13px; }
-.legend { display:flex; flex-direction:column; gap:2px; min-width:0; }
-.legend-item,.other-row { display:flex; align-items:center; gap:8px; width:100%; min-width:0; min-height:32px; box-sizing:border-box; padding:6px; border:0; border-radius:7px; background:transparent; color:var(--text-secondary); font:inherit; font-size:13px; text-align:left; }
+.legend { display:flex; flex-direction:column; gap:2px; min-width:0; max-height:300px; overflow-y:auto; overscroll-behavior:contain; padding-right:2px; }
+.legend-item { display:flex; align-items:center; gap:8px; width:100%; min-width:0; min-height:32px; box-sizing:border-box; padding:6px; border:0; border-radius:7px; background:transparent; color:var(--text-secondary); font:inherit; font-size:13px; text-align:left; }
 .legend-item { cursor:pointer; }
 .legend-item:hover,.legend-preview { background:var(--color-primary-50); }
 .legend-dim { opacity:.46; }
@@ -528,7 +509,6 @@ export default {
 .legend-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .legend-amount { color:var(--text-primary); font-weight:550; white-space:nowrap; font-variant-numeric:tabular-nums; }
 .legend-ratio { width:48px; color:var(--text-tertiary); text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
-.other-row { margin-top:2px; border-top:1px solid var(--border); border-radius:0; padding-top:8px; }
 .empty-chart { padding:18px 8px; color:var(--text-tertiary); text-align:center; font-size:13px; }
 .category-foot { display:flex; justify-content:space-between; gap:8px; margin-top:auto; padding-top:10px; border-top:1px solid var(--border); color:var(--text-tertiary); font-size:12px; }
 .picker-dialog { position:absolute; top:calc(100% + 8px); right:0; z-index:1200; display:flex; flex-direction:column; width:min(460px,calc(100vw - 24px)); max-height:min(560px,calc(100vh - 32px)); overflow:hidden; border:1px solid var(--border); border-radius:var(--radius-lg); background:var(--surface); box-shadow:var(--shadow-lg); outline:none; }
@@ -560,7 +540,7 @@ export default {
 .picker-actions { display:flex; gap:7px; }
 .picker-button { min-height:34px; padding:6px 10px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface); color:var(--text-primary); font:inherit; font-size:13px; white-space:nowrap; cursor:pointer; }
 .picker-button.primary { border-color:var(--color-primary-500); background:var(--color-primary-500); color:var(--text-inverse); }
-@media (max-width: 1439px) { .category-content { grid-template-columns:minmax(0,1fr); gap:8px; } .donut-wrap { width:min(100%,230px); } .category-panel { height:auto; min-height:100%; } }
+@media (max-width: 1439px) { .category-content { grid-template-columns:minmax(0,1fr); gap:8px; } .donut-wrap { width:min(100%,230px); } .category-panel { height:auto; min-height:100%; } .legend { max-height:240px; } }
 @media (max-width: 760px) { .category-toolbar { justify-content:flex-end; flex-wrap:nowrap; gap:5px; } .category-toolbar :deep(.card-title) { font-size:15px; } .filter-button { max-width:145px; padding:4px 6px; font-size:11px; } .kind-tab { padding:4px 6px; font-size:11px; } .category-summary { font-size:12px; } .category-content { min-height:0; } .donut-wrap { width:190px; } .picker-dialog { width:min(420px,calc(100vw - 24px)); max-height:calc(100vh - 24px); } .picker-head,.picker-foot { padding:12px; } .picker-level { padding-left:12px; } .picker-meta { padding-left:12px; padding-right:12px; } .picker-foot { align-items:flex-start; flex-direction:column; } .picker-actions { align-self:flex-end; } }
 @media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
   .center-amount { font-size: var(--pc-font-emphasis); }

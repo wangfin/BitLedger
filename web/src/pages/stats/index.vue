@@ -444,6 +444,84 @@
         </view>
       </view>
 
+      <!-- 近 12 月收支对比 -->
+      <view class="card month-compare-card">
+        <view class="card-header">
+          <text class="card-title">近 12 月收支对比</text>
+          <text class="card-sub">含当前月</text>
+        </view>
+        <view v-if="isScopeView" class="scope-unavailable">该维度仅支持当前账本；范围视图不展示跨账本近 12 月对比。</view>
+        <view v-else-if="monthCompareLoading && monthCompareList.length === 0" class="no-data">加载中...</view>
+        <view v-else-if="monthCompareError" class="no-data">
+          近 12 月收支加载失败
+          <text class="inline-retry" role="button" tabindex="0" @tap="loadMonthCompare" @keydown.enter.prevent="loadMonthCompare" @keydown.space.prevent="loadMonthCompare">重试</text>
+        </view>
+        <StatsMonthCompare
+          v-else
+          :rows="monthCompareList"
+          :formatter="formatYuan"
+          :drillable="!isScopeView"
+          @drill-month="onDrillMonth"
+        />
+      </view>
+
+      <!-- 星期消费分布 -->
+      <view class="card weekday-card">
+        <view class="card-header">
+          <text class="card-title">星期消费分布</text>
+          <text class="card-sub">{{ periodText }}</text>
+        </view>
+        <view v-if="scopeAmountsUnavailable" class="scope-unavailable">混合币种或币种未确认，暂不显示星期分布</view>
+        <view v-else-if="weekdayHint" class="no-data">{{ weekdayHint }}</view>
+        <StatsWeekdayBars v-else :rows="weekdayRows" :formatter="formatYuan" />
+      </view>
+
+      <!-- 结余累计曲线 -->
+      <view class="card balance-card">
+        <view class="card-header">
+          <text class="card-title">结余累计</text>
+          <text class="card-sub">{{ periodText }}</text>
+        </view>
+        <view v-if="scopeAmountsUnavailable" class="scope-unavailable">混合币种或币种未确认，暂不显示结余累计</view>
+        <view v-else-if="balanceHint" class="no-data">{{ balanceHint }}</view>
+        <StatsBalanceCumulative v-else :rows="cumulativeRows" :formatter="formatYuan" />
+      </view>
+
+      <!-- 大额支出 Top 10（当前账本） -->
+      <view class="card top-expense-card">
+        <view class="card-header">
+          <text class="card-title">大额支出 Top 10</text>
+          <text class="card-sub">{{ periodText }}</text>
+        </view>
+        <view v-if="isScopeView" class="scope-unavailable">该维度仅支持当前账本；范围视图不展示跨账本大额支出。</view>
+        <view v-else-if="topExpensesLoading" class="no-data">加载中...</view>
+        <view v-else-if="topExpensesError" class="no-data">
+          大额支出加载失败
+          <text class="inline-retry" role="button" tabindex="0" @tap="retryTopExpenses" @keydown.enter.prevent="retryTopExpenses" @keydown.space.prevent="retryTopExpenses">重试</text>
+        </view>
+        <view v-else-if="!topExpenses.length" class="no-data">本周期暂无支出</view>
+        <view v-else class="top-expense-list">
+          <view
+            v-for="(item, index) in topExpenses"
+            :key="item.billId"
+            class="top-expense-row"
+            role="button"
+            tabindex="0"
+            :aria-label="`第 ${index + 1} 名，${item.categoryName || '未分类'}，${formatYuan(item.amount)}，查看账单详情`"
+            @tap="openBillDetail(item)"
+            @keydown.enter.prevent="openBillDetail(item)"
+            @keydown.space.prevent="openBillDetail(item)"
+          >
+            <text class="top-expense-rank" :class="{ 'rank-top': index < 3 }">{{ index + 1 }}</text>
+            <view class="top-expense-main">
+              <text class="top-expense-name">{{ item.categoryName || '未分类' }}</text>
+              <text class="top-expense-meta">{{ topExpenseMeta(item) }}</text>
+            </view>
+            <text class="top-expense-amount money-out">-{{ formatYuan(item.amount) }}</text>
+          </view>
+        </view>
+      </view>
+
       <!-- 标签占比卡片 -->
       <view class="card tag-card">
         <view class="card-header">
@@ -528,7 +606,7 @@ import { useLedgerStore } from '@/store/ledger'
 import { useThemeStore } from '@/store/theme'
 import { handleError } from '@/utils/error'
 import { formatYuan, formatDate } from '@/utils/format'
-import { getCategorySummary, getStatsTrend, getStatsSummary, getTagSummary, getDailyAverage, getStatsScope } from '@/api/stats'
+import { getCategorySummary, getStatsTrend, getStatsSummary, getTagSummary, getDailyAverage, getStatsScope, getTopExpenses } from '@/api/stats'
 import { getCategoryPage } from '@/api/category'
 import { getAssetSummary } from '@/api/wallet'
 import { getBudgetMonth } from '@/api/budget'
@@ -539,6 +617,9 @@ import DesktopTabNav from '@/components/DesktopTabNav.vue'
 import DesktopLedgerPicker from '@/components/DesktopLedgerPicker.vue'
 import StatsMonthTrend from '@/components/StatsMonthTrend.vue'
 import StatsCategoryDonut from '@/components/StatsCategoryDonut.vue'
+import StatsMonthCompare from '@/components/StatsMonthCompare.vue'
+import StatsWeekdayBars from '@/components/StatsWeekdayBars.vue'
+import StatsBalanceCumulative from '@/components/StatsBalanceCumulative.vue'
 
 // 环形图色板（区分色固定，首色随主题主色，按分类顺序循环取色）
 const CHART_COLORS_BASE = ['#ff4d4f', '#07c160', '#ff9f43', '#9b59b6', '#00b5ad', '#e91e63', '#607d8b']
@@ -554,7 +635,7 @@ function themePrimary(theme) {
 
 export default {
   name: 'StatsIndex',
-  components: { DesktopTabNav, DesktopLedgerPicker, StatsMonthTrend, StatsCategoryDonut },
+  components: { DesktopTabNav, DesktopLedgerPicker, StatsMonthTrend, StatsCategoryDonut, StatsMonthCompare, StatsWeekdayBars, StatsBalanceCumulative },
   data() {
     return {
       periodTabs: [
@@ -628,6 +709,22 @@ export default {
       scopeCategoryIncome: [],
       scopeTagExpense: [],
       scopeTagIncome: [],
+      // 近 12 月收支对比（当前账本；固定含当前月 12 个月）
+      monthCompareList: [],
+      monthCompareLoading: false,
+      monthCompareError: false,
+      monthCompareKey: '',
+      // 大额支出 Top 10（当前账本；仅支出）
+      topExpenses: [],
+      topExpensesLoading: false,
+      topExpensesError: false,
+      // 星期分布/结余累计共用的日粒度趋势（趋势已为 day 时直接复用 trendList）
+      dayTrendList: [],
+      dayTrendLoading: false,
+      dayTrendError: false,
+      monthCompareSeq: 0,
+      topExpensesSeq: 0,
+      dayTrendSeq: 0,
     }
   },
   computed: {
@@ -763,6 +860,65 @@ export default {
         segments[last] = segments[last].replace(/\d+(\.\d+)?%$/, '100%')
       }
       return { background: `conic-gradient(${segments.join(', ')})` }
+    },
+    // 星期分布/结余累计共用的日粒度行：趋势本身是 day 时直接复用，否则使用补充的日粒度请求
+    periodDayRows() {
+      const source = this.granularity() === 'day' ? this.trendList : this.dayTrendList
+      return (source || []).filter(row => /^\d{4}-\d{2}-\d{2}$/.test(String(row && row.period)))
+    },
+    weekdayHint() {
+      if (this.periodType === 'year') return '当前周期过长，切换到月查看'
+      if (this.isScopeView && this.granularity() !== 'day') return '当前范围暂不支持日粒度，切换到月查看'
+      if (this.dayTrendLoading) return '加载中...'
+      if (this.dayTrendError) return '星期分布加载失败'
+      return ''
+    },
+    weekdayRows() {
+      const labels = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
+      const buckets = [0, 0, 0, 0, 0, 0, 0]
+      this.periodDayRows.forEach((row) => {
+        const date = new Date(`${row.period}T00:00:00`)
+        if (Number.isNaN(date.getTime())) return
+        buckets[(date.getDay() + 6) % 7] += Number(row.expenseAmount) || 0
+      })
+      const max = Math.max(...buckets, 0)
+      return labels.map((label, index) => ({
+        label,
+        amount: buckets[index],
+        width: max > 0 ? Math.round(buckets[index] / max * 100) : 0,
+      }))
+    },
+    balanceHint() {
+      if (this.periodType === 'year') return '当前周期过长，切换到月/周查看'
+      if (this.isScopeView && this.granularity() !== 'day') return '当前范围暂不支持日粒度，切换到月/周查看'
+      if (this.dayTrendLoading) return '加载中...'
+      if (this.dayTrendError) return '结余累计加载失败'
+      if (!this.cumulativeRows.length) return '暂无数据'
+      return ''
+    },
+    // 周期内每日累计 income - expense；当前周期只累计到今天，过去周期累计完整周期
+    cumulativeRows() {
+      const { start, end } = this.timeRange()
+      if (!start || !end) return []
+      const startDate = new Date(start.replace(' ', 'T'))
+      const endDate = new Date(end.replace(' ', 'T'))
+      if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) return []
+      const byDate = new Map(this.periodDayRows.map(row => [String(row.period), row]))
+      const today = new Date()
+      today.setHours(0, 0, 0, 0)
+      const tomorrow = addDays(today, 1)
+      const limit = Math.min(endDate.getTime(), tomorrow.getTime())
+      const rows = []
+      let cumulative = 0
+      for (const cursor = new Date(startDate.getTime()); cursor.getTime() < limit; cursor.setDate(cursor.getDate() + 1)) {
+        const key = formatDate(cursor, 'YYYY-MM-DD')
+        const row = byDate.get(key)
+        const income = row ? Number(row.incomeAmount) || 0 : 0
+        const expense = row ? Number(row.expenseAmount) || 0 : 0
+        cumulative += income - expense
+        rows.push({ date: key, income, expense, balance: cumulative })
+      }
+      return rows
     },
   },
   created() {
@@ -1076,6 +1232,8 @@ export default {
       this.loading = true
       try {
         if (this.isScopeView) {
+          // 新统计卡独立加载：任一失败只影响自身卡片，不阻塞既有整页统计
+          this.loadEnhancements()
           await this.loadScope()
           return
         }
@@ -1085,6 +1243,7 @@ export default {
         if (!this.currentLedgerId) {
           return
         }
+        this.loadEnhancements()
         await this.loadAll()
       } catch (err) {
         handleError(err)
@@ -1094,6 +1253,156 @@ export default {
           this.loading = false
         }
       }
+    },
+    // 新统计卡统一入口：三项各自带序号与降级，互不影响既有整页统计
+    loadEnhancements() {
+      this.loadMonthCompare()
+      this.loadTopExpenses()
+      this.loadDayGranularityTrend()
+    },
+    // 近 12 月收支对比：锚定当前自然月，固定 12 个月（含当前月），空月补 0
+    async loadMonthCompare() {
+      const seq = ++this.monthCompareSeq
+      if (this.isScopeView) {
+        this.monthCompareList = []
+        this.monthCompareLoading = false
+        this.monthCompareError = false
+        this.monthCompareKey = ''
+        return
+      }
+      const ledgerId = this.currentLedgerId
+      if (!ledgerId) {
+        this.monthCompareList = []
+        this.monthCompareLoading = false
+        this.monthCompareError = false
+        return
+      }
+      const anchor = new Date()
+      const startMonth = new Date(anchor.getFullYear(), anchor.getMonth() - 11, 1)
+      const endMonth = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 1)
+      const key = `${ledgerId}|${formatDate(startMonth, 'YYYY-MM')}`
+      if (this.monthCompareKey === key && this.monthCompareList.length && !this.monthCompareError) return
+      this.monthCompareKey = key
+      this.monthCompareError = false
+      this.monthCompareLoading = true
+      try {
+        const rows = await getStatsTrend({
+          ledgerId,
+          billTimeStart: formatDate(startMonth, 'YYYY-MM-DD') + ' 00:00:00',
+          billTimeEnd: formatDate(endMonth, 'YYYY-MM-DD') + ' 00:00:00',
+        }, 'month')
+        if (seq !== this.monthCompareSeq || this.isScopeView
+            || String(this.currentLedgerId) !== String(ledgerId)) return
+        const byPeriod = new Map((rows || []).map(row => [String(row.period), row]))
+        const list = []
+        for (let offset = 11; offset >= 0; offset -= 1) {
+          const date = new Date(anchor.getFullYear(), anchor.getMonth() - offset, 1)
+          const period = formatDate(date, 'YYYY-MM')
+          const row = byPeriod.get(period)
+          list.push({
+            period,
+            income: Number(row && row.incomeAmount) || 0,
+            expense: Number(row && row.expenseAmount) || 0,
+          })
+        }
+        this.monthCompareList = list
+      } catch (err) {
+        if (seq !== this.monthCompareSeq) return
+        this.monthCompareList = []
+        this.monthCompareError = true
+      } finally {
+        if (seq === this.monthCompareSeq) this.monthCompareLoading = false
+      }
+    },
+    // 大额支出 Top 10：仅当前账本，范围视图不提供
+    async loadTopExpenses() {
+      const seq = ++this.topExpensesSeq
+      if (this.isScopeView) {
+        this.topExpenses = []
+        this.topExpensesLoading = false
+        this.topExpensesError = false
+        return
+      }
+      const ledgerId = this.currentLedgerId
+      const { start, end } = this.timeRange()
+      if (!ledgerId || !start || !end) {
+        this.topExpenses = []
+        this.topExpensesLoading = false
+        this.topExpensesError = false
+        return
+      }
+      this.topExpensesError = false
+      this.topExpensesLoading = true
+      try {
+        const rows = await getTopExpenses({ ledgerId, billTimeStart: start, billTimeEnd: end, limit: 10 })
+        if (seq !== this.topExpensesSeq || this.isScopeView
+            || String(this.currentLedgerId) !== String(ledgerId)) return
+        this.topExpenses = Array.isArray(rows) ? rows.slice(0, 10) : []
+      } catch (err) {
+        if (seq !== this.topExpensesSeq) return
+        this.topExpenses = []
+        this.topExpensesError = true
+      } finally {
+        if (seq === this.topExpensesSeq) this.topExpensesLoading = false
+      }
+    },
+    // 星期分布/结余累计需要日粒度；趋势本身已是 day 时直接复用，否则补一次日粒度请求（年周期不请求）
+    async loadDayGranularityTrend() {
+      const seq = ++this.dayTrendSeq
+      this.dayTrendList = []
+      this.dayTrendError = false
+      this.dayTrendLoading = false
+      if (this.isScopeView || this.granularity() === 'day') return
+      if (this.periodType !== 'day' && this.periodType !== 'week' && this.periodType !== 'month') return
+      const ledgerId = this.currentLedgerId
+      const { start, end } = this.timeRange()
+      if (!ledgerId || !start || !end) return
+      this.dayTrendLoading = true
+      try {
+        const rows = await getStatsTrend({ ledgerId, billTimeStart: start, billTimeEnd: end }, 'day')
+        if (seq !== this.dayTrendSeq || this.isScopeView
+            || this.granularity() === 'day'
+            || String(this.currentLedgerId) !== String(ledgerId)) return
+        this.dayTrendList = Array.isArray(rows) ? rows : []
+      } catch (err) {
+        if (seq !== this.dayTrendSeq) return
+        this.dayTrendError = true
+      } finally {
+        if (seq === this.dayTrendSeq) this.dayTrendLoading = false
+      }
+    },
+    // 近 12 月柱状下钻：该月全部账单（沿用搜索页既有参数）
+    onDrillMonth(period) {
+      if (this.isScopeView) return
+      const ledgerId = this.currentLedgerId
+      if (!ledgerId) {
+        uni.showToast({ title: '请先选择账本', icon: 'none' })
+        return
+      }
+      if (!/^\d{4}-\d{2}$/.test(period || '')) return
+      const [year, monthNumber] = period.split('-').map(Number)
+      const next = new Date(year, monthNumber, 1)
+      this.openDrill({
+        dateStart: `${period}-01 00:00:00`,
+        dateEnd: formatDate(next, 'YYYY-MM-DD') + ' 00:00:00',
+        categoryId: '',
+        ledgerId,
+        title: `${period} 账单`,
+      })
+    },
+    topExpenseMeta(item) {
+      const time = formatDate(item && item.billTime, 'MM-DD HH:mm')
+      const wallet = (item && item.walletName) || '钱包未知'
+      return time ? `${time} · ${wallet}` : wallet
+    },
+    // 大额支出行 → 既有账单详情页
+    openBillDetail(item) {
+      const billId = item && item.billId
+      if (billId === null || billId === undefined || billId === '') return
+      uni.navigateTo({ url: `/pages/bill/detail?id=${billId}` })
+    },
+    retryTopExpenses() {
+      this.loadTopExpenses()
     },
     // 并行拉取汇总、趋势、分类/标签占比、日均、资产
     async loadAll() {
@@ -1177,12 +1486,14 @@ export default {
       if (this.periodType === value) return
       this.periodType = value
       this.periodStart = this.naturalStart
+      this.loadEnhancements()
       this.loadAll()
     },
     // 回归当前自然周期
     resetToCurrent() {
       if (this.isCurrentPeriod) return
       this.periodStart = this.naturalStart
+      this.loadEnhancements()
       this.loadAll()
     },
     // 左右翻页：按周期单位加减（沿用现有翻页逻辑；不触发整页 loading，数据原地更新）
@@ -1197,6 +1508,7 @@ export default {
       } else if (type === 'year') {
         this.periodStart = new Date(this.periodStart.getFullYear() + dir, 0, 1)
       }
+      this.loadEnhancements()
       this.loadAll()
     },
     onMonthPick(e) {
@@ -1208,6 +1520,7 @@ export default {
       if (month < 1 || month > 12 || year < 1) return
       if (this.periodStart && this.periodStart.getFullYear() === year && this.periodStart.getMonth() + 1 === month) return
       this.periodStart = new Date(year, month - 1, 1)
+      this.loadEnhancements()
       this.loadAll()
     },
     openMonthPicker(e) {
@@ -2005,6 +2318,85 @@ function periodStartOf(date, type) {
   color: var(--text-tertiary);
 }
 
+/* 新增统计维度卡片 */
+.card-sub {
+  flex: none;
+  font-size: 22rpx;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.inline-retry {
+  margin-left: 10rpx;
+  color: var(--color-primary-600);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.top-expense-list {
+  margin-top: 8rpx;
+}
+
+.top-expense-row {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  padding: 16rpx 6rpx;
+  border-bottom: 1rpx solid var(--border);
+}
+
+.top-expense-row:last-child {
+  border-bottom: none;
+}
+
+.top-expense-row:focus-visible {
+  outline: 2px solid var(--color-primary-500);
+  outline-offset: 2px;
+  border-radius: 8rpx;
+}
+
+.top-expense-rank {
+  flex: none;
+  width: 40rpx;
+  text-align: center;
+  font-size: 24rpx;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.top-expense-rank.rank-top {
+  color: var(--color-primary-600);
+  font-weight: 650;
+}
+
+.top-expense-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.top-expense-name {
+  font-size: 28rpx;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.top-expense-meta {
+  font-size: 22rpx;
+  color: var(--text-tertiary);
+}
+
+.top-expense-amount {
+  flex: none;
+  font-size: 28rpx;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
 /* 日均收支 */
 .daily-card {
   margin-top: 0;
@@ -2709,6 +3101,30 @@ function periodStartOf(date, type) {
   html:not(.bl-ios-standalone) .stats-cards.stats-cards-month .card-title {
     font-size: var(--pc-font-card-title);
   }
+  html:not(.bl-ios-standalone) .card-sub {
+    font-size: var(--pc-font-caption);
+  }
+  html:not(.bl-ios-standalone) .top-expense-row {
+    gap: 10px;
+    padding: 10px 4px;
+    cursor: pointer;
+  }
+  html:not(.bl-ios-standalone) .top-expense-row:hover {
+    background: var(--color-primary-50);
+  }
+  html:not(.bl-ios-standalone) .top-expense-rank {
+    width: 24px;
+    font-size: 12px;
+  }
+  html:not(.bl-ios-standalone) .top-expense-name {
+    font-size: var(--pc-font-secondary);
+  }
+  html:not(.bl-ios-standalone) .top-expense-meta {
+    font-size: var(--pc-font-caption);
+  }
+  html:not(.bl-ios-standalone) .top-expense-amount {
+    font-size: var(--pc-font-emphasis);
+  }
   html:not(.bl-ios-standalone) .scope-caption {
     padding: 8px 14px;
     font-size: 13px;
@@ -2716,6 +3132,41 @@ function periodStartOf(date, type) {
   @media (min-width: 1440px) {
     html.bl-desktop-mode:not(.bl-ios-standalone) .stats-cards.stats-cards-month {
       grid-template-columns: minmax(0, 1.53fr) minmax(440px, 1fr);
+    }
+  }
+  /* 月视图：4 个新增维度固定为 metrics 之后的 2×2 区块，避免与 AI/标签卡随机混排 */
+  @media (min-width: 1240px) {
+    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month:not(.stats-cards-scope) > .month-compare-card {
+      grid-column: 1;
+      grid-row: 4;
+    }
+    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month:not(.stats-cards-scope) > .weekday-card {
+      grid-column: 2;
+      grid-row: 4;
+    }
+    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month:not(.stats-cards-scope) > .balance-card {
+      grid-column: 1;
+      grid-row: 5;
+    }
+    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month:not(.stats-cards-scope) > .top-expense-card {
+      grid-column: 2;
+      grid-row: 5;
+    }
+    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month.stats-cards-scope > .month-compare-card {
+      grid-column: 1;
+      grid-row: 5;
+    }
+    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month.stats-cards-scope > .weekday-card {
+      grid-column: 2;
+      grid-row: 5;
+    }
+    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month.stats-cards-scope > .balance-card {
+      grid-column: 1;
+      grid-row: 6;
+    }
+    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month.stats-cards-scope > .top-expense-card {
+      grid-column: 2;
+      grid-row: 6;
     }
   }
   @media (min-width: 1800px) {
