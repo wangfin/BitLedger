@@ -7,6 +7,8 @@
     <property name="LOG_DIR" value="${user.dir}/logs"/>
     <!-- 格式化输出：%d 表示日期，%thread 表示线程名，%-5level：级别从左显示 5 个字符宽度，%L：调用 Logger 方法的代码行号，%msg：日志消息，%n是换行符 -->
     <property name="PATTERN_DEFAULT" value="%d{${LOG_DATEFORMAT_PATTERN:-yyyy-MM-dd HH:mm:ss.SSS}} | %highlight(${LOG_LEVEL_PATTERN:-%5p} ${PID:- }) | %boldYellow(%thread) %boldGreen(%-40.40logger{39}) %L | %m%n${LOG_EXCEPTION_CONVERSION_WORD:-%wEx}"/>
+    <!-- 认证审计文件使用无颜色 pattern，避免 ANSI 控制符污染可检索、可导出的审计日志 -->
+    <property name="PATTERN_AUDIT" value="%d{${LOG_DATEFORMAT_PATTERN:-yyyy-MM-dd HH:mm:ss.SSS}} | %-5level | %thread | %msg%n"/>
 
     <!-- 控制台 Appender -->
     <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
@@ -82,6 +84,34 @@
         <queueSize>256</queueSize>
         <appender-ref ref="ERROR_FILE"/>
     </appender>
+
+    <!-- 认证审计：独立滚动文件（logs/auth-audit/），只记录事件/用户名/IP/结果/原因码，不含密码或令牌 -->
+    <appender name="AUTH_AUDIT_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <encoder>
+            <pattern>${PATTERN_AUDIT}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+        <file>${LOG_DIR}/auth-audit/bitLedger.auth-audit.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_DIR}/auth-audit/bitLedger.auth-audit.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <cleanHistoryOnStart>false</cleanHistoryOnStart>
+            <maxFileSize>10MB</maxFileSize>
+            <totalSizeCap>0</totalSizeCap>
+            <maxHistory>30</maxHistory>
+        </rollingPolicy>
+    </appender>
+
+    <!-- 异步写入认证审计日志（与其它文件 appender 一致，不丢弃队列中的审计事件） -->
+    <appender name="ASYNC_AUTH_AUDIT" class="ch.qos.logback.classic.AsyncAppender">
+        <discardingThreshold>0</discardingThreshold>
+        <queueSize>256</queueSize>
+        <appender-ref ref="AUTH_AUDIT_FILE"/>
+    </appender>
+
+    <!-- 专用审计 logger：additivity=false，避免混入通用日志重复输出 -->
+    <logger name="AUTH_AUDIT" level="INFO" additivity="false">
+        <appender-ref ref="ASYNC_AUTH_AUDIT"/>
+    </logger>
 
     <!-- 本地环境 -->
     <springProfile name="local">

@@ -44,6 +44,18 @@ public interface UserService {
     LoginRespVO login(UserLoginBO bo, boolean trustedBrowserSource, String previousSessionCookie);
 
     /**
+     * 密码登录（带客户端 IP，用于失败限流与认证审计）
+     * <p>行为与三参数重载一致；额外按「账号 + IP」双维度检查失败次数，达到阈值时拒绝登录。
+     *
+     * @param bo                    登录入参（用户名、密码）
+     * @param trustedBrowserSource  是否为可信浏览器来源（精确 Origin / Fetch Metadata 校验通过）
+     * @param previousSessionCookie 本请求携带的旧普通会话 Cookie 明文（可为 null）
+     * @param clientIp              客户端 IP（可为 null，限流跳过 IP 维度；不写入响应）
+     * @return 登录结果（token + 用户信息）
+     */
+    LoginRespVO login(UserLoginBO bo, boolean trustedBrowserSource, String previousSessionCookie, String clientIp);
+
+    /**
      * 使用恢复 Cookie 恢复普通登录会话（换新内存 JWT + 用户信息）
      * <p>会话无效/过期/锁定/改密/禁用时返回 null（调用方按 401 语义处理）；
      * 会话存储不可用时抛受控错误（可重试，不算 401）。

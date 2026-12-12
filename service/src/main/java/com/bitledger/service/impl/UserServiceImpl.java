@@ -14,10 +14,12 @@ import com.bitledger.pojo.vo.LoginRespVO;
 import com.bitledger.pojo.vo.RecordOverviewVO;
 import com.bitledger.pojo.vo.UserVO;
 import com.bitledger.service.JwtUtils;
+import com.bitledger.service.LoginRateLimitService;
 import com.bitledger.service.LoginSessionService;
 import com.bitledger.service.LoginUserContext;
 import com.bitledger.service.UserService;
 import com.bitledger.utils.BeanUtils;
+import com.bitledger.utils.ServiceException;
 import com.bitledger.utils.ServiceExceptionUtil;
 import com.bitledger.utils.GlobalErrorCodeConstants;
 import jakarta.annotation.Resource;
@@ -71,6 +73,12 @@ public class UserServiceImpl implements UserService {
     private LoginSessionService loginSessionService;
 
     @Resource
+    private LoginRateLimitService loginRateLimitService;
+
+    @Resource
+    private AuthAuditLogger authAuditLogger;
+
+    @Resource
     private StringRedisTemplate stringRedisTemplate;
 
     @Value("${bitledger.security.captcha-enabled:true}")
@@ -101,19 +109,25 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional(propagation = Propagation.SUPPORTS)
     public LoginRespVO login(UserLoginBO bo) {
-        return authenticate(bo, false, null);
+        return authenticate(bo, false, null, null);
     }
 
     @Override
     @Transactional(propagation = Propagation.SUPPORTS)
     public LoginRespVO login(UserLoginBO bo, boolean trustedBrowserSource) {
-        return authenticate(bo, trustedBrowserSource, null);
+        return authenticate(bo, trustedBrowserSource, null, null);
     }
 
     @Override
     @Transactional(propagation = Propagation.SUPPORTS)
     public LoginRespVO login(UserLoginBO bo, boolean trustedBrowserSource, String previousSessionCookie) {
-        return authenticate(bo, trustedBrowserSource, previousSessionCookie);
+        return authenticate(bo, trustedBrowserSource, previousSessionCookie, null);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public LoginRespVO login(UserLoginBO bo, boolean trustedBrowserSource, String previousSessionCookie, String clientIp) {
+        return authenticate(bo, trustedBrowserSource, previousSessionCookie, clientIp);
     }
 
     /**
@@ -121,22 +135,37 @@ public class UserServiceImpl implements UserService {
      *
      * @param bo                   登录入参
      * @param trustedBrowserSource 是否可信浏览器来源
+     * @param previousSessionCookie 本请求携带的旧普通会话 Cookie 明文
+     * @param clientIp             客户端 IP（限流与审计使用，可为 null）
      * @return 登录结果
      */
-    private LoginRespVO authenticate(UserLoginBO bo, boolean trustedBrowserSource, String previousSessionCookie) {
+    private LoginRespVO authenticate(UserLoginBO bo, boolean trustedBrowserSource, String previousSessionCookie,
+                                     String clientIp) {
         String retiredLockProof = null;
         String retiredLogoutProof = null;
+        // 登录失败限流：在验证码/凭据校验与任何事务之外先做只读判断（Redis 不可用时 fail-open 放行）
+        loginRateLimitService.checkAllowed(bo.getUsername(), clientIp);
         // 图形验证码校验（开关开启时；先于用户名密码校验，避免暴露用户是否存在）
         if (captchaEnabled) {
-            validateCaptcha(bo.getCaptchaUuid(), bo.getCaptchaCode());
+            try {
+                validateCaptcha(bo.getCaptchaUuid(), bo.getCaptchaCode());
+            } catch (ServiceException ex) {
+                // 验证码失败属于认证失败：只审计，不计入密码失败次数（未触及凭据，不能据此锁账号）
+                authAuditLogger.loginFailure(bo.getUsername(), clientIp, ex.getCode());
+                throw ex;
+            }
         }
         // 按用户名查询用户
         User user = userMapper.selectOne(User::getUsername, bo.getUsername());
         if (user == null || !BCrypt.checkpw(bo.getPassword(), user.getPassword())) {
+            loginRateLimitService.recordFailure(bo.getUsername(), clientIp);
+            authAuditLogger.loginFailure(bo.getUsername(), clientIp, ErrorCodeConstants.USER_PASSWORD_ERROR.getCode());
             throw ServiceExceptionUtil.exception(ErrorCodeConstants.USER_PASSWORD_ERROR);
         }
         // 账号被禁用（状态 0=启用，非 0 视为禁用）
         if (!STATUS_ENABLE.equals(user.getStatus())) {
+            loginRateLimitService.recordFailure(bo.getUsername(), clientIp);
+            authAuditLogger.loginFailure(bo.getUsername(), clientIp, ErrorCodeConstants.USER_DISABLED.getCode());
             throw ServiceExceptionUtil.exception(ErrorCodeConstants.USER_DISABLED);
         }
         if (previousSessionCookie != null && !previousSessionCookie.isBlank()) {
@@ -168,6 +197,9 @@ public class UserServiceImpl implements UserService {
             respVO.setLockRevokeProof(retiredLockProof);
             respVO.setLogoutRevokeProof(retiredLogoutProof);
         }
+        // 密码认证完全成功后才清零账号维度失败计数并记录审计（会话存储失败不算登录成功）
+        loginRateLimitService.clearAccountFailures(bo.getUsername());
+        authAuditLogger.loginSuccess(user.getId(), user.getUsername(), clientIp);
         return respVO;
     }
 

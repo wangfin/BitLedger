@@ -180,6 +180,10 @@ public class ErrorCodeConstants {
     /** 普通登录会话恢复功能未启用 */
     public static final ErrorCode LOGIN_SESSION_DISABLED = new ErrorCode(1_006_002_004, "登录会话恢复功能未启用");
 
+    // ========== 密码登录失败限流 1-006-003-000 ==========
+    /** 窗口内登录失败次数过多（账号或 IP 维度，文案刻意不区分账号是否存在） */
+    public static final ErrorCode LOGIN_RATE_LIMITED = new ErrorCode(1_006_003_001, "失败次数过多，请 {} 分钟后再试");
+
     // ========== 数据导入 1-007-000-000 ==========
     /** 导入文件为空 */
     public static final ErrorCode IMPORT_FILE_EMPTY = new ErrorCode(1_007_000_001, "导入文件为空");

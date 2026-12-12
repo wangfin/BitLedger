@@ -43,6 +43,14 @@ bitledger:
     access-expire-hours: ${JWT_ACCESS_EXPIRE_HOURS:12} # 访问令牌有效期（小时），适合内存使用；避免活跃记账时 15 分钟反复验证
   security:
     register-enabled: ${REGISTER_ENABLED:true} # 注册开关（true 开启；生产默认由环境变量 REGISTER_ENABLED=false 关闭）
+
+# --- #################### 密码登录失败限流（Redis 滑动窗口，账号 + IP 双维度）####################
+# 只约束 POST /auth/login 的密码登录，不改变 WebAuthn unlock；Redis 不可用时 fail-open 放行并告警。
+  auth:
+    login-rate-limit:
+      enabled: ${LOGIN_RATE_LIMIT_ENABLED:true} # 登录失败限流开关（默认开启；false 仅作应急回滚）
+      window-minutes: ${LOGIN_RATE_LIMIT_WINDOW_MINUTES:15} # 失败计数窗口（分钟，1~1440；每次失败刷新起点）
+      max-failures: ${LOGIN_RATE_LIMIT_MAX_FAILURES:5} # 窗口内账号或 IP 维度最大失败次数（达到后拒绝登录，1~100）
   file:
     storage-path: ${user.dir}/uploads/attachment # 附件存储根目录（相对项目运行目录）
 

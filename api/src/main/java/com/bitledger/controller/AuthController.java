@@ -1,5 +1,6 @@
 package com.bitledger.controller;
 
+import com.bitledger.config.ClientIpResolver;
 import com.bitledger.config.LoginSessionCookieBuilder;
 import com.bitledger.config.LoginSessionProperties;
 import com.bitledger.config.SessionOriginInterceptor;
@@ -70,8 +71,10 @@ public class AuthController {
                              HttpServletResponse response) {
         Boolean trusted = (Boolean) request.getAttribute(SessionOriginInterceptor.ATTR_TRUSTED_ORIGIN);
         boolean trustedSource = Boolean.TRUE.equals(trusted);
-        // 仅可信浏览器来源创建普通会话（服务端内部按布尔策略决定，不传 HttpServletRequest 进 service）
-        LoginRespVO resp = userService.login(bo, trustedSource, previousSessionCookie == null ? null : previousSessionCookie.getValue());
+        // 仅可信浏览器来源创建普通会话（服务端内部按布尔策略决定，不传 HttpServletRequest 进 service）；
+        // 客户端 IP 仅用于登录失败限流与审计，由服务端按受信代理链解析，不信任客户端可伪造的最左段
+        String clientIp = ClientIpResolver.resolve(request);
+        LoginRespVO resp = userService.login(bo, trustedSource, previousSessionCookie == null ? null : previousSessionCookie.getValue(), clientIp);
         if (resp.getUser() != null) {
             var rotatedDevice = webAuthnService.rotateForPassword(resp.getUser().getId(), deviceCookie == null ? null : deviceCookie.getValue());
             if (rotatedDevice != null) {

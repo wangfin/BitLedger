@@ -38,6 +38,8 @@ class UserServiceImplTest {
     private org.springframework.data.redis.core.ValueOperations<String, String> valueOps;
     private com.bitledger.service.JwtUtils jwtUtils;
     private com.bitledger.service.LoginSessionService loginSessionService;
+    private com.bitledger.service.LoginRateLimitService loginRateLimitService;
+    private AuthAuditLogger authAuditLogger;
 
     @BeforeEach
     void setUp() {
@@ -48,12 +50,16 @@ class UserServiceImplTest {
         valueOps = Mockito.mock(org.springframework.data.redis.core.ValueOperations.class);
         jwtUtils = Mockito.mock(com.bitledger.service.JwtUtils.class);
         loginSessionService = Mockito.mock(com.bitledger.service.LoginSessionService.class);
+        loginRateLimitService = Mockito.mock(com.bitledger.service.LoginRateLimitService.class);
+        authAuditLogger = Mockito.mock(AuthAuditLogger.class);
         when(stringRedisTemplate.opsForValue()).thenReturn(valueOps);
         inject(userService, "userMapper", userMapper);
         inject(userService, "deviceSessionMapper", deviceSessionMapper);
         inject(userService, "stringRedisTemplate", stringRedisTemplate);
         inject(userService, "jwtUtils", jwtUtils);
         inject(userService, "loginSessionService", loginSessionService);
+        inject(userService, "loginRateLimitService", loginRateLimitService);
+        inject(userService, "authAuditLogger", authAuditLogger);
         // 默认注册开关开启、验证码开关开启
         setField(userService, "registerEnabled", true);
         setField(userService, "captchaEnabled", true);
