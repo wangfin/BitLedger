@@ -97,15 +97,18 @@
             v-for="sector in sectors"
             :key="sector.key"
             :d="sector.path"
-            :class="[sector.rankClass, { 'sector-preview': previewKey === sector.key, 'sector-dim': previewKey && previewKey !== sector.key }]"
+            :class="[sector.rankClass, { 'sector-preview': previewKey === sector.key, 'sector-dim': previewKey && previewKey !== sector.key, 'sector-drillable': drillable && level === 'child' && sector.categoryId }]"
             class="sector"
             :tabindex="amountValid ? 0 : -1"
             role="img"
-            :aria-label="`${sector.name} ${formatAmount(sector.cents)}，${ratioText(sector.cents, displayTotalCents)}`"
+            :aria-label="sectorAria(sector)"
             @mouseenter="previewKey = sector.key"
             @mouseleave="clearPreview(sector.key)"
             @focus="previewKey = sector.key"
             @blur="clearPreview(sector.key)"
+            @click.stop="onSectorActivate(sector)"
+            @keydown.enter.prevent="onSectorActivate(sector)"
+            @keydown.space.prevent="onSectorActivate(sector)"
           />
         </svg>
         <view class="donut-center" aria-live="polite">
@@ -120,12 +123,13 @@
           :key="item.key"
           type="button"
           class="legend-item"
-          :class="{ 'legend-preview': previewKey === item.key, 'legend-dim': previewKey && previewKey !== item.key }"
-          :aria-label="`${item.name}，${formatAmount(item.cents)}，${ratioText(item.cents, displayTotalCents)}`"
+          :class="{ 'legend-preview': previewKey === item.key, 'legend-dim': previewKey && previewKey !== item.key, 'legend-drillable': drillable && level === 'child' && item.categoryId }"
+          :aria-label="legendAria(item)"
           @mouseenter="previewKey = item.key"
           @mouseleave="clearPreview(item.key)"
           @focus="previewKey = item.key"
           @blur="clearPreview(item.key)"
+          @click.stop="onLegendActivate(item)"
         >
           <text class="legend-dot" :class="item.rankClass" aria-hidden="true">●</text>
           <text class="legend-name" :title="item.name">{{ item.name }}</text>
@@ -176,8 +180,10 @@ export default {
     formatYuan: { type: Function, default: value => String(value ?? 0) },
     contextKey: { type: String, default: '' },
     kind: { type: String, default: 'expense' },
+    // 是否允许分类下钻（scope 范围视图传 false：跨账本语义不提供下钻）
+    drillable: { type: Boolean, default: true },
   },
-  emits: ['retry-metadata'],
+  emits: ['retry-metadata', 'drill-category'],
   data() {
     return { level: 'parent', draftLevel: 'parent', selectedIds: [], pickerOpen: false, pickerPlacement: 'bottom', searchText: '', draftIds: [], previewKey: null }
   },
@@ -301,6 +307,34 @@ export default {
   methods: {
     itemsAtLevel(level) {
       return level === 'parent' ? this.parentRows(this.resolvedRows) : this.childRows(this.resolvedRows)
+    },
+    // 扇区/图例 aria：下钻可用时补充说明（父类聚合与“其余 N 类”不可下钻）
+    drillAriaSuffix(item) {
+      if (!this.drillable || item.key === 'other') return ''
+      return this.level === 'child' && item.categoryId ? '，按 Enter 查看该分类账单' : '，一级分类聚合不可下钻'
+    },
+    sectorAria(sector) {
+      return `${sector.name} ${this.formatAmount(sector.cents)}，${this.ratioText(sector.cents, this.displayTotalCents)}${this.drillAriaSuffix(sector)}`
+    },
+    legendAria(item) {
+      return `${item.name}，${this.formatAmount(item.cents)}，${this.ratioText(item.cents, this.displayTotalCents)}${this.drillAriaSuffix(item)}`
+    },
+    // 分类下钻：仅二级（单分类）扇区/图例可下钻；一级聚合与其余 N 类不可下钻
+    // 后端 /bill/page 的 categoryId 为精确匹配（不含子类），父类聚合扇区无法用现有参数正确过滤
+    onSectorActivate(sector) {
+      this.activateDrill(sector)
+    },
+    onLegendActivate(item) {
+      this.activateDrill(item)
+    },
+    activateDrill(item) {
+      if (!this.drillable || !item || item.key === 'other') return
+      if (this.level !== 'child') {
+        uni.showToast({ title: '一级分类请切换二级后下钻', icon: 'none' })
+        return
+      }
+      if (!item.categoryId || item.unresolved) return
+      this.$emit('drill-category', { categoryId: String(item.categoryId), name: item.name, level: this.level })
     },
     rankClass(index) { return index >= 6 ? 'rank-rest' : `rank-${index + 1}` },
     formatAmount(cents) { return cents === null ? '金额不可用' : this.formatYuan(cents / 100) },

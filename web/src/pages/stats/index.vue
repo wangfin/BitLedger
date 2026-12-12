@@ -305,7 +305,7 @@
         <view v-if="scopeAmountsUnavailable" class="scope-unavailable">混合币种或币种未确认，暂不显示趋势</view>
         <view v-else-if="trendList.length === 0" class="no-data">暂无统计数据</view>
         <StatsMonthTrend v-else-if="interactiveTrend" :key="`${scopeMode}:${scopeIds.join(',')}:${currentLedgerId}:${periodMonthValue}`" :rows="trendList" :month="periodMonthValue"
-          :formatter="formatYuan" :net-formatter="signedDayBalance" />
+          :formatter="formatYuan" :net-formatter="signedDayBalance" :drillable="!isScopeView" @drill-day="onDrillDay" />
         <view v-else class="trend-list">
           <view v-for="item in trendList" :key="item.period" class="trend-item">
             <text class="trend-period">{{ item.period }}</text>
@@ -393,6 +393,8 @@
           :format-yuan="formatYuan"
           :kind="catType === 2 ? 'income' : 'expense'"
           :context-key="`${scopeKey(activeRequest())}|${periodType}|${periodStart ? periodStart.getTime() : ''}|${catType}`"
+          :drillable="!isScopeView"
+          @drill-category="onDrillCategory"
         >
           <template #title><text class="card-title">分类占比</text></template>
           <template #kind-control>
@@ -1231,6 +1233,50 @@ export default {
         return
       }
       this.refreshCategory()
+    },
+    // 统计下钻：趋势图锁定日 → 账单搜索（当日范围；type 由趋势显示模式映射 支出1/收入2/全部0）
+    onDrillDay(payload) {
+      if (this.isScopeView) return
+      const ledgerId = this.currentLedgerId
+      if (!ledgerId) {
+        uni.showToast({ title: '请先选择账本', icon: 'none' })
+        return
+      }
+      const month = (payload && payload.month) || this.periodMonthValue
+      const day = Number(payload && payload.day)
+      if (!/^\d{4}-\d{2}$/.test(month) || !day) return
+      const start = `${month}-${String(day).padStart(2, '0')} 00:00:00`
+      const [year, monthNumber] = month.split('-').map(Number)
+      const end = formatDate(addDays(new Date(year, monthNumber - 1, day), 1), 'YYYY-MM-DD') + ' 00:00:00'
+      const type = payload && payload.type
+      const title = `${month.slice(5)}-${String(day).padStart(2, '0')} 账单`
+      this.openDrill({ dateStart: start, dateEnd: end, categoryId: '', type, ledgerId, title })
+    },
+    // 统计下钻：分类环/图例 → 账单搜索（当前统计周期范围 + 分类 + 当前收/支 tab）
+    onDrillCategory(payload) {
+      if (this.isScopeView) return
+      const ledgerId = this.currentLedgerId
+      const categoryId = payload && payload.categoryId
+      if (!ledgerId) {
+        uni.showToast({ title: '请先选择账本', icon: 'none' })
+        return
+      }
+      if (!categoryId) return
+      const { start, end } = this.timeRange()
+      const title = `${(payload && payload.name) || '分类'} · ${this.periodText}`
+      this.openDrill({ dateStart: start, dateEnd: end, categoryId: String(categoryId), type: this.catType, ledgerId, title })
+    },
+    // 统一拼装下钻跳转参数：账本 id / 标题按字符串原样传递（Snowflake 不转 Number），标题编码
+    openDrill({ dateStart, dateEnd, categoryId, type, ledgerId, title }) {
+      const query = [
+        'dateStart=' + encodeURIComponent(dateStart),
+        'dateEnd=' + encodeURIComponent(dateEnd),
+        'ledgerId=' + encodeURIComponent(String(ledgerId)),
+        'title=' + encodeURIComponent(title || ''),
+      ]
+      if (categoryId) query.push('categoryId=' + encodeURIComponent(categoryId))
+      if (type) query.push('type=' + encodeURIComponent(String(type)))
+      uni.navigateTo({ url: '/pages/bill/search?' + query.join('&') })
     },
     async refreshCategory() {
       const seq = ++this.categorySeq

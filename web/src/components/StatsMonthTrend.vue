@@ -45,6 +45,13 @@
           <text class="tip-income money-in">收入 {{ formatter(activeDay.entry.income) }}</text>
           <text class="tip-expense money-out">支出 {{ formatter(activeDay.entry.expense) }}</text>
           <text :class="activeDay.entry.balance < 0 ? 'money-out' : 'money-neutral'">结余 {{ netFormatter(activeDay.entry.row) }}</text>
+          <button
+            v-if="drillable && pinnedDay !== null"
+            type="button"
+            class="tooltip-drill"
+            :aria-label="`查看 ${month}-${pad(activeDay.day)} 的当日账单`"
+            @click.stop="drillDay"
+          >查看当日账单</button>
         </template>
         <text v-else-if="activeDay.status === 'invalid'">金额不可用</text>
         <text v-else-if="activeDay.status === 'future'">未到该日期</text>
@@ -54,7 +61,7 @@
     <view class="date-axis">
       <text v-for="day in daysCount" :key="day" :style="{ left: `${x(day) / 10}%` }">{{ isTick(day) ? day : '' }}</text>
     </view>
-    <text class="trend-hint">悬停或横移查看；点击或 Enter/空格锁定，Esc 清除 · 左右方向键选日{{ scaleMode === 'log' ? ' · 对数刻度（等距=等比）' : '' }}</text>
+    <text class="trend-hint">悬停或横移查看；点击或 Enter/空格锁定，Esc 清除 · 左右方向键选日{{ drillable ? ' · 锁定后按 V 查看当日账单' : '' }}{{ scaleMode === 'log' ? ' · 对数刻度（等距=等比）' : '' }}</text>
     <text class="trend-live" aria-live="polite" aria-atomic="true">{{ activeDay ? `${month}-${pad(activeDay.day)}，${activeDay.status === 'valid' ? `收入 ${formatter(activeDay.entry.income)}，支出 ${formatter(activeDay.entry.expense)}，结余 ${netFormatter(activeDay.entry.row)}` : activeDay.status === 'invalid' ? '金额不可用' : activeDay.status === 'future' ? '未到该日期' : '无收支记录'}` : '' }}</text>
   </view>
 </template>
@@ -70,7 +77,10 @@ export default {
     month: { type: String, required: true },
     formatter: { type: Function, required: true },
     netFormatter: { type: Function, required: true },
+    // 是否允许日下钻（scope 范围视图传 false：跨账本语义不提供下钻）
+    drillable: { type: Boolean, default: true },
   },
+  emits: ['drill-day'],
   data() { return { hoverDay: null, pinnedDay: null, keyboardPreview: false, displayMode: 'both', modes: [{ value: 'both', label: '收支' }, { value: 'expense', label: '仅支出' }, { value: 'income', label: '仅收入' }], scaleMode: preferredScaleMode, scaleModes: [{ value: 'linear', label: '线性' }, { value: 'log', label: '对数' }] } },
   mounted() {
     // uni-app view filters pointer event bindings; attach on the actual H5 plot node.
@@ -145,7 +155,8 @@ export default {
       return Math.max(1, 10 ** Math.floor(Math.log10(ratio)))
     },
     chartLabel() {
-      const base = '趋势绘图区，可用左右方向键选日期，Enter 或空格锁定，Escape 清除'
+      const drill = this.drillable ? '；锁定某一天后按 V 可查看当日账单' : ''
+      const base = `趋势绘图区，可用左右方向键选日期，Enter 或空格锁定，Escape 清除${drill}`
       return this.scaleMode === 'log' ? `${base}；当前为对数刻度，等距代表等比` : `${base}；当前为线性刻度`
     },
     ticks() {
@@ -171,6 +182,10 @@ export default {
         ? `clamp(8px, calc(${this.y(this.displayMode === 'income' ? this.activeDay.entry.income : this.activeDay.entry.expense) / 2.4}% - 26px), calc(100% - 112px))`
         : '12px'
       return { left: `clamp(8px, ${anchor}, calc(100% - 168px))`, top }
+    },
+    // 下钻类型：支出→1、收入→2、收支都看→0（全部），由当前显示模式决定
+    drillType() {
+      return this.displayMode === 'expense' ? 1 : this.displayMode === 'income' ? 2 : 0
     },
   },
   watch: { month() { this.hoverDay = null; this.pinnedDay = null; this.keyboardPreview = false } },
@@ -262,12 +277,17 @@ export default {
       this.keyboardPreview = false
     },
     moveToPointer(event) {
-      if (this.pinnedDay !== null || !this.hasValidMonthData) return
+      if (this.pinnedDay !== null || !this.hasValidMonthData || this.isDrillButtonEvent(event)) return
       const rect = event.currentTarget.getBoundingClientRect()
       this.setFromRatio((event.clientX - rect.left) / rect.width)
     },
+    // 下钻按钮在绘图区内部：点击/按下按钮不应触发行锁定或取消锁定
+    isDrillButtonEvent(event) {
+      const target = event && event.target
+      return !!(target && target.closest && target.closest('.tooltip-drill'))
+    },
     lockPointer(event) {
-      if (!this.hasValidMonthData) return
+      if (!this.hasValidMonthData || this.isDrillButtonEvent(event)) return
       if (event.button !== undefined && event.button !== 0) return
       const rect = event.currentTarget.getBoundingClientRect()
       const ratio = (event.clientX - rect.left) / rect.width
@@ -297,6 +317,13 @@ export default {
         this.hoverDay = Math.min(this.daysCount, Math.max(1, (this.pinnedDay !== null ? this.pinnedDay : this.hoverDay || 1) + step))
         this.pinnedDay = null
         this.keyboardPreview = true
+      } else if (event.key === 'v' || event.key === 'V') {
+        // 仅锁定且有效日可下钻；hover 预览态与空/未来/invalid 日不触发
+        if (!this.drillable || this.pinnedDay === null) return
+        const day = this.dayEntries[this.pinnedDay - 1]
+        if (!day || day.status !== 'valid') return
+        event.preventDefault()
+        this.drillDay()
       } else if (event.key === 'Enter' || event.key === ' ') {
         if (!this.hasValidMonthData) return
         event.preventDefault()
@@ -304,6 +331,13 @@ export default {
         if (this.pinnedDay === day) { this.pinnedDay = null; this.hoverDay = null; this.keyboardPreview = false }
         else { this.pinnedDay = day; this.hoverDay = null; this.keyboardPreview = false }
       }
+    },
+    // 日下钻：仅锁定态的有效日触发（hover 预览与空/未来/invalid 日不触发）
+    drillDay() {
+      if (!this.drillable || this.pinnedDay === null) return
+      const day = this.dayEntries[this.pinnedDay - 1]
+      if (!day || day.status !== 'valid') return
+      this.$emit('drill-day', { month: this.month, day: day.day, type: this.drillType })
     },
   },
 }
@@ -337,6 +371,9 @@ export default {
 .date-axis { height:22px; margin-left:64px; position:relative; color:var(--text-tertiary); font-size:12px; }
 .date-axis text { position:absolute; transform:translateX(-50%); }
 .trend-tooltip { position:absolute; z-index:2; width:168px; box-sizing:border-box; display:flex; flex-direction:column; gap:5px; padding:10px 12px; border:1px solid var(--color-primary-100); border-radius:var(--radius-md); background:var(--surface-elevated); box-shadow:var(--shadow-md); color:var(--text-secondary); font-size:13px; pointer-events:none; white-space:nowrap; }
+.tooltip-drill { pointer-events:auto; align-self:flex-start; margin-top:2px; padding:3px 8px; border:1px solid var(--color-primary-200); border-radius:var(--radius-sm); background:var(--color-primary-50); color:var(--color-primary-600); font:inherit; font-size:12px; line-height:18px; cursor:pointer; }
+.tooltip-drill:hover { background:var(--color-primary-100); }
+.tooltip-drill:focus-visible { outline:2px solid var(--color-primary-500); outline-offset:2px; }
 .tooltip-date { color:var(--text-primary); font-weight:600; }
 .trend-hint { display:block; margin-top:8px; text-align:right; color:var(--text-tertiary); font-size:12px; }
 .trend-live { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }

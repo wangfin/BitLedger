@@ -9,19 +9,19 @@
       <text class="ledger-empty-tip">选择账本后搜索账单</text>
       <view class="ledger-empty-btn" role="button" aria-label="去选择账本" hover-class="ledger-empty-btn-hover" hover-start-time="0" hover-stay-time="100" @tap="goSwitchLedger">去选择账本</view>
     </view>
-    <!-- 钱包模式：路由账本与当前账本不一致 → 清空旧数据并显示状态/返回，不带不一致账本发请求 -->
-    <view v-else-if="isWalletMode && ledgerMismatch" class="wallet-state">
+    <!-- 钱包模式 / 统计下钻：路由账本与当前账本不一致 → 清空旧数据并显示状态/返回，不带不一致账本发请求 -->
+    <view v-else-if="(isWalletMode || isDrillMode) && ledgerMismatch" class="wallet-state">
       <text class="wallet-state-icon" aria-hidden="true">!</text>
       <text class="wallet-state-title">账本已切换</text>
-      <text class="wallet-state-tip">当前账本与「{{ walletName || '该钱包' }}」账单不一致，请返回资产页重新进入</text>
-      <view class="wallet-state-btn" role="button" aria-label="返回资产页" hover-class="wallet-state-btn-hover" hover-start-time="0" hover-stay-time="100" @tap="goBack">返回</view>
+      <text class="wallet-state-tip">{{ isDrillMode ? '当前账本与统计来源不一致，请返回统计页重新进入' : `当前账本与「${walletName || '该钱包'}」账单不一致，请返回资产页重新进入` }}</text>
+      <view class="wallet-state-btn" role="button" :aria-label="isDrillMode ? '返回统计页' : '返回资产页'" hover-class="wallet-state-btn-hover" hover-start-time="0" hover-stay-time="100" @tap="goBack">返回</view>
     </view>
-    <!-- 钱包模式：加载失败可重试 -->
-    <view v-else-if="isWalletMode && loadError" class="wallet-state">
+    <!-- 钱包模式 / 统计下钻：加载失败可重试 -->
+    <view v-else-if="(isWalletMode || isDrillMode) && loadError" class="wallet-state">
       <text class="wallet-state-icon" aria-hidden="true">!</text>
       <text class="wallet-state-title">加载失败</text>
       <text class="wallet-state-tip">账单加载失败，请重试</text>
-      <view class="wallet-state-btn" role="button" aria-label="重新加载钱包账单" hover-class="wallet-state-btn-hover" hover-start-time="0" hover-stay-time="100" @tap="onRetry">重试</view>
+      <view class="wallet-state-btn" role="button" aria-label="重新加载账单" hover-class="wallet-state-btn-hover" hover-start-time="0" hover-stay-time="100" @tap="onRetry">重试</view>
     </view>
     <block v-else>
     <view class="search-bar">
@@ -50,6 +50,21 @@
         hover-stay-time="100"
         @tap="activeType = c.value; onSearch()"
       >{{ c.label }}</view>
+    </view>
+    <!-- 统计下钻：固定范围以可清除 chip 呈现，清除后回到普通搜索态 -->
+    <view v-if="isDrillMode" class="drill-chip-row">
+      <view
+        class="drill-chip"
+        role="button"
+        :aria-label="`清除下钻筛选：${drillChipText}`"
+        hover-class="drill-chip-hover"
+        hover-start-time="0"
+        hover-stay-time="100"
+        @tap="clearDrill"
+      >
+        <text class="drill-chip-text">{{ drillChipText }}</text>
+        <text class="drill-chip-x" aria-hidden="true">×</text>
+      </view>
     </view>
     <view class="search-result">
       <view v-if="!searched && !isWalletMode" class="search-empty">
@@ -117,11 +132,17 @@ export default {
       routeLedgerId: null, // URL 传入的账本 id（字符串，Snowflake 不转 Number）
       walletId: null, // URL 传入的钱包 id（字符串，Snowflake 不转 Number）
       walletName: '', // URL 传入的显示用钱包名称（已编码，onLoad 解码）
-      ledgerMismatch: false, // 钱包模式下路由账本与当前账本不一致 → 清数据并提示返回，不发请求
-      loadError: false, // 钱包模式加载失败态（可重试）
-      pageInited: false, // 钱包模式是否已完成首次加载
+      ledgerMismatch: false, // 钱包模式/下钻模式下路由账本与当前账本不一致 → 清数据并提示返回，不发请求
+      loadError: false, // 钱包模式/下钻模式加载失败态（可重试）
+      pageInited: false, // 钱包模式/下钻模式是否已完成首次加载
       reqSeq: 0, // 请求序号：旧请求响应晚到时丢弃，避免覆盖切账本/重复操作后的新数据
       categoriesLoaded: false, // 分类映射只加载一次
+      // 统计下钻模式（复用本页，无新页面）：由统计页趋势/分类环携带 dateStart/dateEnd/categoryId/type/ledgerId/title 进入
+      drillDateStart: '',
+      drillDateEnd: '',
+      drillCategoryId: null,
+      drillType: 0,
+      drillTitle: '',
       chips: [
         { label: '全部', value: 0 },
         { label: '支出', value: 1 },
@@ -142,7 +163,17 @@ export default {
     isWalletMode() {
       return !!this.walletId
     },
+    // 统计下钻模式：URL 携带日期范围或分类 id 即进入（与钱包模式互斥；不新增页面/路由）
+    isDrillMode() {
+      return !!(this.drillDateStart && this.drillDateEnd) || !!this.drillCategoryId
+    },
+    // 下钻筛选 chip 文案：上下文标题 + 当前收/支筛选
+    drillChipText() {
+      const typeLabel = this.activeType ? (this.chips.find((c) => c.value === this.activeType) || {}).label : ''
+      return [this.drillTitle || '统计下钻', typeLabel].filter(Boolean).join(' · ')
+    },
     headerTitle() {
+      if (this.isDrillMode) return this.drillTitle || '统计下钻'
       return this.isWalletMode ? (this.walletName ? this.walletName + '账单' : '钱包账单') : '搜索账单'
     },
     // 钱包模式首屏初始化中（首次进入至首屏请求发起前）：显示加载态，避免空态闪现
@@ -167,10 +198,29 @@ export default {
         /* 非编码入参，保持原值 */
       }
       this.walletName = name
+    } else if (opts.dateStart || opts.categoryId) {
+      // 统计下钻模式：日期范围/分类为字符串原样保存（时间串已含空格，需先解码）；账本与标题同钱包模式处理
+      const decode = (value) => {
+        const text = value === undefined || value === null ? '' : String(value)
+        try {
+          return decodeURIComponent(text)
+        } catch (e) {
+          return text
+        }
+      }
+      this.drillDateStart = decode(opts.dateStart)
+      this.drillDateEnd = decode(opts.dateEnd)
+      this.drillCategoryId = opts.categoryId ? String(opts.categoryId) : null
+      this.drillType = Number(opts.type) || 0
+      this.drillTitle = decode(opts.title)
+      this.routeLedgerId = opts.ledgerId ? String(opts.ledgerId) : null
+      this.activeType = this.drillType
     }
   },
   onShow() {
-    if (this.isWalletMode) {
+    if (this.isDrillMode) {
+      this.onDrillModeShow()
+    } else if (this.isWalletMode) {
       this.onWalletModeShow()
     } else {
       this.init()
@@ -253,9 +303,61 @@ export default {
         await this.reloadList()
       }
     },
+    // 统计下钻模式 onShow 入口：账本保护/首屏加载/返回刷新与钱包模式同一套机制
+    async onDrillModeShow() {
+      if (!this.ledgerStore.currentLedgerId) {
+        try {
+          await this.ledgerStore.loadLedgerList()
+        } catch (e) {
+          console.error('[search] 加载账本失败', e)
+        }
+      }
+      const storeLedgerId = this.ledgerStore.currentLedgerId
+      if (!storeLedgerId || !this.routeLedgerId || String(this.routeLedgerId) !== String(storeLedgerId)) {
+        this.enterLedgerMismatch()
+        return
+      }
+      this.ledgerMismatch = false
+      this.loadError = false
+      if (!this.pageInited) {
+        this.pageInited = true
+        this.searched = true
+        this.loading = true
+        if (!this.categoriesLoaded) {
+          this.categoriesLoaded = true
+          await this.loadCategories()
+        }
+        const storeLedgerIdAfterCats = this.ledgerStore.currentLedgerId
+        if (!this.routeLedgerId || !storeLedgerIdAfterCats || String(this.routeLedgerId) !== String(storeLedgerIdAfterCats)) {
+          this.enterLedgerMismatch()
+          return
+        }
+        await this.fetchList()
+      } else if (this.searched) {
+        await this.reloadList()
+      }
+    },
+    // 清除下钻筛选：回到普通搜索态（保留当前账本，不触发请求）
+    clearDrill() {
+      this.drillDateStart = ''
+      this.drillDateEnd = ''
+      this.drillCategoryId = null
+      this.drillType = 0
+      this.drillTitle = ''
+      this.activeType = 0
+      this.keyword = ''
+      this.reqSeq++
+      this.loading = false
+      this.ledgerMismatch = false
+      this.loadError = false
+      this.pageInited = false
+      this.list = []
+      this.total = 0
+      this.noMore = false
+      this.searched = false
+    },
     // 账本不一致：清空旧数据并进入提示/返回态（不发任何请求）
-    enterLedgerMismatch() {
-      this.ledgerMismatch = true
+    enterLedgerMismatch() {      this.ledgerMismatch = true
       this.list = []
       this.total = 0
       this.noMore = false
@@ -285,8 +387,8 @@ export default {
     },
     async onSearch() {
       const kw = (this.keyword || '').trim()
-      // 普通搜索仍要求非空关键词（原行为）；钱包模式默认不要求关键词（查看该钱包全部账单）
-      if (!this.isWalletMode && !kw) {
+      // 普通搜索仍要求非空关键词（原行为）；钱包/下钻模式默认不要求关键词
+      if (!this.isWalletMode && !this.isDrillMode && !kw) {
         uni.showToast({ title: '请输入关键词', icon: 'none' })
         return
       }
@@ -305,8 +407,8 @@ export default {
     },
     onClear() {
       this.keyword = ''
-      if (this.isWalletMode) {
-        // 清空关键词回到该钱包全部账单
+      if (this.isWalletMode || this.isDrillMode) {
+        // 清空关键词回到该钱包/该下钻范围的全部账单
         this.reqSeq++ // 作废在途关键词请求（旧响应晚到即丢弃）
         this.loading = false // 在途请求的 finally 因序号不匹配不再清 loading，这里显式复位
         this.pageNo = 1
@@ -327,8 +429,8 @@ export default {
       await this.fetchList()
     },
     async fetchList() {
-      // 钱包模式：发起前校验路由账本与当前账本一致（防切账本后旧请求/旧分页越界），不一致立即进入不一致态并禁发请求
-      if (this.isWalletMode) {
+      // 钱包模式/下钻模式：发起前校验路由账本与当前账本一致（防切账本后旧请求/旧分页越界），不一致立即进入不一致态并禁发请求
+      if (this.isWalletMode || this.isDrillMode) {
         const storeId = this.ledgerStore.currentLedgerId
         if (!this.routeLedgerId || !storeId || String(this.routeLedgerId) !== String(storeId)) {
           this.enterLedgerMismatch()
@@ -348,14 +450,22 @@ export default {
           params.walletId = this.walletId
           params.includeRelatedWallet = true
         }
+        // 统计下钻：日期半开区间与分类精确过滤，复用 /bill/page 既有参数
+        if (this.isDrillMode) {
+          if (this.drillDateStart && this.drillDateEnd) {
+            params.billTimeStart = this.drillDateStart
+            params.billTimeEnd = this.drillDateEnd
+          }
+          if (this.drillCategoryId) params.categoryId = this.drillCategoryId
+        }
         // 关键词：钱包模式允许为空；普通搜索经 onSearch 保证非空
         if (this.keyword && this.keyword.trim()) params.keyword = this.keyword.trim()
         if (this.activeType) params.type = this.activeType
         const res = await getBillPage(params)
         // 旧请求晚到不覆盖新数据（防切账本/重复操作后旧响应覆盖）
         if (seq !== this.reqSeq) return
-        // 钱包模式：提交响应前再校验路由账本身份（等待期间已切账本 → 进入不一致态，不落盘）
-        if (this.isWalletMode && (!this.routeLedgerId || String(this.routeLedgerId) !== String(this.ledgerStore.currentLedgerId))) {
+        // 钱包/下钻模式：提交响应前再校验路由账本身份（等待期间已切账本 → 进入不一致态，不落盘）
+        if ((this.isWalletMode || this.isDrillMode) && (!this.routeLedgerId || String(this.routeLedgerId) !== String(this.ledgerStore.currentLedgerId))) {
           this.enterLedgerMismatch()
           return
         }
@@ -369,8 +479,8 @@ export default {
       } catch (e) {
         if (seq !== this.reqSeq) return
         console.error('[search] 加载失败', e)
-        if (this.isWalletMode) {
-          // 钱包模式：进入可重试失败态；普通搜索保持原有 toast 行为
+        if (this.isWalletMode || this.isDrillMode) {
+          // 钱包/下钻模式：进入可重试失败态；普通搜索保持原有 toast 行为
           this.loadError = true
         } else {
           uni.showToast({ title: '搜索失败', icon: 'none' })
@@ -492,6 +602,11 @@ export default {
 }
 .search-chip-hover { background: var(--color-primary-50); }
 .search-chip.active { background: var(--color-primary-50); color: var(--color-primary-500); }
+/* 统计下钻：可清除的固定范围 chip */
+.drill-chip-row { padding: 0 24rpx 16rpx; background: var(--surface); }
+.drill-chip { display: inline-flex; align-items: center; gap: 8rpx; padding: 10rpx 20rpx; border-radius: var(--radius-full); background: var(--color-primary-50); color: var(--color-primary-600); font-size: 24rpx; }
+.drill-chip-hover { opacity: 0.85; }
+.drill-chip-x { font-size: 28rpx; line-height: 1; }
 .search-result { padding: 20rpx 24rpx 0; }
 .search-empty {
   text-align: center; padding: 200rpx 0; color: var(--text-tertiary); font-size: 28rpx;
@@ -542,6 +657,7 @@ export default {
 @media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
   html:not(.bl-ios-standalone) .search-bar,
   html:not(.bl-ios-standalone) .search-chips,
+  html:not(.bl-ios-standalone) .drill-chip-row,
   html:not(.bl-ios-standalone) .search-result,
   html:not(.bl-ios-standalone) .ledger-empty,
   html:not(.bl-ios-standalone) .wallet-state {
@@ -571,6 +687,7 @@ export default {
 
 .search-input, .bill-cat { font-size: var(--pc-font-body); }
 .search-chip { font-size: var(--pc-font-secondary); }
+.drill-chip { font-size: var(--pc-font-secondary); }
 .bill-meta, .search-loading { font-size: var(--pc-font-caption); }
 .search-empty-btn { font-size: var(--pc-font-secondary); }
 }
