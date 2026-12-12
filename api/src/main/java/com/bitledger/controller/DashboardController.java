@@ -29,7 +29,7 @@ public class DashboardController {
     private DashboardService dashboardService;
 
     @GetMapping("/bundle")
-    @Operation(summary = "获取 dashboard 6 真实 + 9 占位数据聚合")
+    @Operation(summary = "获取 dashboard 10 真实 + 5 占位数据聚合")
     public DashboardBundleVO getBundle(@RequestParam Long ledgerId) {
         return dashboardService.getBundle(ledgerId);
     }

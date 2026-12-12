@@ -11,8 +11,14 @@ import com.bitledger.pojo.DashboardCard;
 import com.bitledger.pojo.bo.DashboardCardBO;
 import com.bitledger.pojo.vo.BudgetMonthVO;
 import com.bitledger.pojo.vo.BudgetProgressVO;
+import com.bitledger.pojo.vo.StatsCategorySummaryVO;
+import com.bitledger.pojo.vo.StatsSummaryVO;
+import com.bitledger.pojo.vo.StatsTrendVO;
+import com.bitledger.pojo.vo.dashboard.CalendarHeatmapCardVO;
+import com.bitledger.pojo.vo.dashboard.CategoryCompareCardVO;
 import com.bitledger.pojo.vo.dashboard.DashboardBundleVO;
 import com.bitledger.pojo.vo.dashboard.BudgetWarningCardVO;
+import com.bitledger.pojo.vo.dashboard.LeaderboardCardVO;
 import com.bitledger.service.BudgetService;
 import com.bitledger.service.LedgerService;
 import com.bitledger.service.LoginUserContext;
@@ -99,12 +105,32 @@ class DashboardServiceImplTest {
 
     private List<DashboardCard> onlyBudgetCards(boolean month, boolean warning) {
         List<DashboardCard> rows = new ArrayList<>();
-        for (String code : List.of("month_budget", "budget_warning", "month_expense", "month_income", "today", "last7", "category_pie")) {
+        for (String code : List.of("month_budget", "budget_warning", "month_expense", "month_income", "today", "last7", "category_pie",
+                "calendar_heatmap", "category_compare", "leaderboard")) {
             int enabled = code.equals("month_budget") ? (month ? 1 : 0)
                     : code.equals("budget_warning") ? (warning ? 1 : 0) : 0;
             rows.add(config(code, enabled, 0));
         }
         return rows;
+    }
+
+    // 仅开启指定卡片，其余真实卡显式关闭，避免新增卡的查询互相干扰
+    private List<DashboardCard> onlyEnabled(String target) {
+        List<DashboardCard> rows = new ArrayList<>();
+        for (String code : List.of("month_budget", "month_expense", "month_income", "today", "last7", "category_pie",
+                "budget_warning", "calendar_heatmap", "category_compare", "leaderboard")) {
+            rows.add(config(code, code.equals(target) ? 1 : 0, 0));
+        }
+        return rows;
+    }
+
+    private StatsCategorySummaryVO categorySummary(long categoryId, String name, String icon, String amount) {
+        StatsCategorySummaryVO vo = new StatsCategorySummaryVO();
+        vo.setCategoryId(categoryId);
+        vo.setCategoryName(name);
+        vo.setCategoryIcon(icon);
+        vo.setTotalAmount(new BigDecimal(amount));
+        return vo;
     }
 
     @Test
@@ -147,21 +173,34 @@ class DashboardServiceImplTest {
         when(cardMapper.selectList(any())).thenReturn(new ArrayList<>());
         List<?> all = service.listAllCards(1L);
         assertEquals(15, all.size());
-        assertEquals(7L, all.stream().filter(x -> !((com.bitledger.pojo.vo.DashboardCardVO) x).getComingSoon()).count());
-        assertEquals(8L, all.stream().filter(x -> ((com.bitledger.pojo.vo.DashboardCardVO) x).getComingSoon()).count());
+        assertEquals(10L, all.stream().filter(x -> !((com.bitledger.pojo.vo.DashboardCardVO) x).getComingSoon()).count());
+        assertEquals(5L, all.stream().filter(x -> ((com.bitledger.pojo.vo.DashboardCardVO) x).getComingSoon()).count());
         com.bitledger.pojo.vo.DashboardCardVO warning = (com.bitledger.pojo.vo.DashboardCardVO) all.stream()
                 .filter(x -> "budget_warning".equals(((com.bitledger.pojo.vo.DashboardCardVO) x).getCardCode())).findFirst().orElseThrow();
         assertEquals(1, warning.getEnabled()); assertFalse(warning.getComingSoon());
+        // 新转真实的三张卡：默认启用且不再标记即将上线
+        for (String code : List.of("calendar_heatmap", "category_compare", "leaderboard")) {
+            com.bitledger.pojo.vo.DashboardCardVO row = (com.bitledger.pojo.vo.DashboardCardVO) all.stream()
+                    .filter(x -> code.equals(((com.bitledger.pojo.vo.DashboardCardVO) x).getCardCode())).findFirst().orElseThrow();
+            assertEquals(1, row.getEnabled(), code + " default enabled");
+            assertFalse(row.getComingSoon(), code + " no longer coming soon");
+        }
         when(budgetService.getMonthProgress(anyLong(), anyString())).thenReturn(month(null, List.of(), "0", false));
         when(statsMapper.selectSummary(any(), any(), any())).thenReturn(null);
+        when(statsMapper.selectTrend(any(), any(), any(), any())).thenReturn(List.of());
+        when(statsMapper.selectCategorySummary(any(), any(), any(), any())).thenReturn(List.of());
         when(billMapper.selectList(any())).thenReturn(List.of());
         DashboardBundleVO defaults = service.getBundle(1L);
         assertNotNull(defaults.getBudgetWarning());
         assertNotNull(defaults.getMonthBudget());
         assertNotNull(defaults.getMonthExpense()); assertNotNull(defaults.getMonthIncome());
         assertNotNull(defaults.getToday()); assertNotNull(defaults.getLast7()); assertNotNull(defaults.getCategoryPie());
+        assertNotNull(defaults.getCalendarHeatmap());
+        assertNotNull(defaults.getLeaderboard());
+        assertNotNull(defaults.getCategoryCompare());
         verify(budgetService, times(1)).getMonthProgress(eq(1L), eq(YearMonth.now().toString()));
-        List<String> realCodes = List.of("month_budget", "month_expense", "month_income", "today", "last7", "category_pie", "budget_warning");
+        List<String> realCodes = List.of("month_budget", "month_expense", "month_income", "today", "last7", "category_pie",
+                "budget_warning", "calendar_heatmap", "category_compare", "leaderboard");
         List<DashboardCard> explicit = new ArrayList<>();
         for (int i = 0; i < realCodes.size(); i++) explicit.add(config(realCodes.get(i), i % 2, 20 + i));
         when(cardMapper.selectList(any())).thenReturn(explicit);
@@ -250,5 +289,121 @@ class DashboardServiceImplTest {
                 .map(BudgetProgressVO::getBudgetId).toList());
         when(budgetService.getMonthProgress(anyLong(), anyString())).thenReturn(null);
         assertNull(service.getBundle(7L).getBudgetWarning());
+    }
+
+    @Test
+    void calendarHeatmapKeepsEveryDayOfMonthAndFillsMissingDaysWithZero() {
+        YearMonth month = YearMonth.now();
+        when(cardMapper.selectList(any())).thenReturn(onlyEnabled("calendar_heatmap"));
+        StatsSummaryVO summary = new StatsSummaryVO();
+        summary.setTotalExpense(new BigDecimal("125.5"));
+        summary.setTotalIncome(new BigDecimal("300"));
+        when(statsMapper.selectSummary(any(), any(), any())).thenReturn(summary);
+        StatsTrendVO first = new StatsTrendVO();
+        first.setPeriod(month.atDay(1).toString());
+        first.setExpenseAmount(new BigDecimal("20.125"));
+        StatsTrendVO third = new StatsTrendVO();
+        third.setPeriod(month.atDay(3).toString());
+        third.setIncomeAmount(new BigDecimal("100"));
+        when(statsMapper.selectTrend(eq(1L), eq("day"), any(), any())).thenReturn(List.of(first, third));
+
+        CalendarHeatmapCardVO vo = service.getBundle(1L).getCalendarHeatmap();
+        assertEquals(month.toString(), vo.getMonth());
+        assertEquals(new BigDecimal("125.50"), vo.getTotalExpense());
+        assertEquals(new BigDecimal("300.00"), vo.getTotalIncome());
+        assertEquals(month.lengthOfMonth(), vo.getDays().size());
+        assertEquals(month.atDay(1).toString(), vo.getDays().get(0).getDate());
+        assertEquals(new BigDecimal("20.13"), vo.getDays().get(0).getExpense());
+        assertEquals(new BigDecimal("0.00"), vo.getDays().get(0).getIncome());
+        // 2 号无账单：补 0 而不是缺失
+        assertEquals(month.atDay(2).toString(), vo.getDays().get(1).getDate());
+        assertEquals(0, vo.getDays().get(1).getExpense().compareTo(BigDecimal.ZERO));
+        assertEquals(month.atDay(3).toString(), vo.getDays().get(2).getDate());
+        assertEquals(new BigDecimal("100.00"), vo.getDays().get(2).getIncome());
+        assertEquals(month.atDay(month.lengthOfMonth()).toString(), vo.getDays().get(vo.getDays().size() - 1).getDate());
+        // 空数据：仍返回整月 0 值
+        when(statsMapper.selectSummary(any(), any(), any())).thenReturn(null);
+        when(statsMapper.selectTrend(any(), any(), any(), any())).thenReturn(null);
+        CalendarHeatmapCardVO empty = service.getBundle(1L).getCalendarHeatmap();
+        assertEquals(month.lengthOfMonth(), empty.getDays().size());
+        assertEquals(0, empty.getTotalExpense().compareTo(BigDecimal.ZERO));
+        assertEquals(0, empty.getDays().get(0).getExpense().compareTo(BigDecimal.ZERO));
+    }
+
+    @Test
+    void leaderboardKeepsTopEightRowsWithPercentAndUncategorizedFallback() {
+        when(cardMapper.selectList(any())).thenReturn(onlyEnabled("leaderboard"));
+        List<StatsCategorySummaryVO> rows = new ArrayList<>();
+        for (int i = 9; i >= 1; i--) {
+            // 8 号行模拟分类被删除（名称为空）以覆盖兜底
+            rows.add(i == 8 ? categorySummary(i, null, null, String.valueOf(i * 10))
+                    : categorySummary(i, "分类" + i, "icon" + i, String.valueOf(i * 10)));
+        }
+        when(statsMapper.selectCategorySummary(eq(1L), eq(1), any(), any())).thenReturn(rows);
+        LeaderboardCardVO vo = service.getBundle(1L).getLeaderboard();
+        assertEquals(YearMonth.now().toString(), vo.getMonth());
+        assertEquals(new BigDecimal("450.00"), vo.getTotalExpense());
+        assertEquals(8, vo.getItems().size());
+        LeaderboardCardVO.Item top = vo.getItems().get(0);
+        assertEquals(9L, top.getCategoryId());
+        assertEquals("分类9", top.getName());
+        assertEquals("icon9", top.getIcon());
+        assertEquals(new BigDecimal("90.00"), top.getAmount());
+        assertEquals(20.0, top.getPercent().doubleValue());
+        LeaderboardCardVO.Item fallback = vo.getItems().get(1);
+        assertEquals("未分类", fallback.getName());
+        assertEquals("", fallback.getIcon());
+        // 第 9 名（10 元）不进入 Top 8
+        assertEquals(2L, vo.getItems().get(7).getCategoryId());
+        // 空数据：空列表且合计 0
+        when(statsMapper.selectCategorySummary(any(), any(), any(), any())).thenReturn(List.of());
+        LeaderboardCardVO empty = service.getBundle(1L).getLeaderboard();
+        assertTrue(empty.getItems().isEmpty());
+        assertEquals(0, empty.getTotalExpense().compareTo(BigDecimal.ZERO));
+    }
+
+    @Test
+    void categoryCompareSplitsIncreaseAndDecreaseTopFiveWithMissingLastMonth() {
+        when(cardMapper.selectList(any())).thenReturn(onlyEnabled("category_compare"));
+        List<StatsCategorySummaryVO> currentRows = List.of(
+                categorySummary(1, "餐饮", "canyin", "100"),
+                categorySummary(2, "交通", "", "50"),
+                categorySummary(3, "购物", "", "20.005"));
+        List<StatsCategorySummaryVO> lastRows = List.of(
+                categorySummary(1, "餐饮", "canyin", "60"),
+                categorySummary(2, "交通", "", "50"),
+                categorySummary(4, "住房", "", "30"));
+        when(statsMapper.selectCategorySummary(any(), any(), any(), any())).thenReturn(currentRows, lastRows);
+        CategoryCompareCardVO vo = service.getBundle(1L).getCategoryCompare();
+        assertEquals(YearMonth.now().toString(), vo.getMonth());
+        assertEquals(YearMonth.now().minusMonths(1).toString(), vo.getLastMonth());
+        // 增加：餐饮 +40、购物 +20.01；差额为 0 的交通不出现
+        assertEquals(2, vo.getIncreased().size());
+        assertEquals("餐饮", vo.getIncreased().get(0).getName());
+        assertEquals(new BigDecimal("100.00"), vo.getIncreased().get(0).getAmount());
+        assertEquals(new BigDecimal("60.00"), vo.getIncreased().get(0).getLastMonthAmount());
+        assertEquals(new BigDecimal("40.00"), vo.getIncreased().get(0).getDiff());
+        assertEquals("购物", vo.getIncreased().get(1).getName());
+        assertEquals(new BigDecimal("20.01"), vo.getIncreased().get(1).getDiff());
+        // 减少：住房 -30
+        assertEquals(1, vo.getDecreased().size());
+        assertEquals("住房", vo.getDecreased().get(0).getName());
+        assertEquals(0, vo.getDecreased().get(0).getAmount().compareTo(BigDecimal.ZERO));
+        assertEquals(new BigDecimal("-30.00"), vo.getDecreased().get(0).getDiff());
+
+        // 上月无数据：本月所有分类都算增加，减少组为空
+        when(statsMapper.selectCategorySummary(any(), any(), any(), any())).thenReturn(currentRows, List.of());
+        CategoryCompareCardVO noLast = service.getBundle(1L).getCategoryCompare();
+        assertEquals(3, noLast.getIncreased().size());
+        assertTrue(noLast.getDecreased().isEmpty());
+
+        // 超过 5 项只保留差额最大的 5 项
+        List<StatsCategorySummaryVO> many = new ArrayList<>();
+        for (int i = 1; i <= 6; i++) many.add(categorySummary(i, "分类" + i, "", String.valueOf(i * 10)));
+        when(statsMapper.selectCategorySummary(any(), any(), any(), any())).thenReturn(many, List.of());
+        CategoryCompareCardVO capped = service.getBundle(1L).getCategoryCompare();
+        assertEquals(5, capped.getIncreased().size());
+        assertEquals("分类6", capped.getIncreased().get(0).getName());
+        assertEquals("分类2", capped.getIncreased().get(4).getName());
     }
 }

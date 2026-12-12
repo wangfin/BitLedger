@@ -13,11 +13,16 @@ import com.bitledger.pojo.bo.DashboardCardBO;
 import com.bitledger.pojo.vo.BudgetMonthVO;
 import com.bitledger.pojo.vo.BudgetProgressVO;
 import com.bitledger.pojo.vo.DashboardCardVO;
+import com.bitledger.pojo.vo.StatsCategorySummaryVO;
 import com.bitledger.pojo.vo.StatsSummaryVO;
+import com.bitledger.pojo.vo.StatsTrendVO;
 import com.bitledger.pojo.vo.dashboard.CategoryPieCardVO;
 import com.bitledger.pojo.vo.dashboard.BudgetWarningCardVO;
+import com.bitledger.pojo.vo.dashboard.CalendarHeatmapCardVO;
+import com.bitledger.pojo.vo.dashboard.CategoryCompareCardVO;
 import com.bitledger.pojo.vo.dashboard.DashboardBundleVO;
 import com.bitledger.pojo.vo.dashboard.Last7DaysCardVO;
+import com.bitledger.pojo.vo.dashboard.LeaderboardCardVO;
 import com.bitledger.pojo.vo.dashboard.MonthBudgetCardVO;
 import com.bitledger.pojo.vo.dashboard.MonthSimpleCardVO;
 import com.bitledger.pojo.vo.dashboard.TodayCardVO;
@@ -41,6 +46,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -79,11 +85,21 @@ public class DashboardServiceImpl implements DashboardService {
      */
     private static final int CATEGORY_TOP_N = 5;
 
+    /**
+     * 分类排行展示项数
+     */
+    private static final int LEADERBOARD_TOP_N = 8;
+
+    /**
+     * 分类对比展示项数（增 / 减各 Top N）
+     */
+    private static final int CATEGORY_COMPARE_TOP_N = 5;
+
     /** 首页预算预警最多展示项数 */
     private static final int BUDGET_WARNING_TOP_N = 3;
 
     /**
-     * 15 张卡片定义（7 真实 + 8 占位）
+     * 15 张卡片定义（10 真实 + 5 占位）
      */
     private static final List<CardDef> CARD_DEFS = buildCardDefs();
 
@@ -114,12 +130,13 @@ public class DashboardServiceImpl implements DashboardService {
         // 校验账本归属
         ledgerService.validateLedgerOwner(ledgerId);
         Long userId = LoginUserContext.getUserId();
-        // 卡片启用状态（无记录时按默认：7 真实启用 + 8 占位禁用）
+        // 卡片启用状态（无记录时按默认：10 真实启用 + 5 占位禁用）
         Map<String, CardDef> defsByCode = CARD_DEFS.stream()
                 .collect(Collectors.toMap(CardDef::getCode, d -> d));
         List<DashboardCard> configs = loadConfigs(userId);
         Set<String> enabledCodes = resolveEnabled(configs, defsByCode);
-        String month = YearMonth.now().toString();
+        YearMonth current = YearMonth.now();
+        String month = current.toString();
         BudgetMonthVO budgetMonth = null;
         if (enabledCodes.contains("month_budget") || enabledCodes.contains("budget_warning")) {
             budgetMonth = budgetService.getMonthProgress(ledgerId, month);
@@ -146,6 +163,15 @@ public class DashboardServiceImpl implements DashboardService {
         }
         if (enabledCodes.contains("category_pie")) {
             vo.setCategoryPie(buildCategoryPie(ledgerId));
+        }
+        if (enabledCodes.contains("calendar_heatmap")) {
+            vo.setCalendarHeatmap(buildCalendarHeatmap(ledgerId, current));
+        }
+        if (enabledCodes.contains("leaderboard")) {
+            vo.setLeaderboard(buildLeaderboard(ledgerId, current));
+        }
+        if (enabledCodes.contains("category_compare")) {
+            vo.setCategoryCompare(buildCategoryCompare(ledgerId, current));
         }
         vo.setEnabledCodes(new ArrayList<>(enabledCodes));
         return vo;
@@ -571,6 +597,143 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     /**
+     * 记账日历热力图卡：与 /stats/calendar-month 同口径（StatsMapper 按月汇总 + 按日趋势），
+     * 补全当月 1 号至月末每一天，空日为 0。
+     */
+    private CalendarHeatmapCardVO buildCalendarHeatmap(Long ledgerId, YearMonth current) {
+        LocalDateTime start = current.atDay(1).atStartOfDay();
+        LocalDateTime end = current.plusMonths(1).atDay(1).atStartOfDay();
+        StatsSummaryVO summary = statsMapper.selectSummary(ledgerId, start, end);
+        List<StatsTrendVO> trends = statsMapper.selectTrend(ledgerId, "day", start, end);
+        Map<String, StatsTrendVO> trendMap = new HashMap<>();
+        if (trends != null) {
+            for (StatsTrendVO t : trends) {
+                trendMap.put(t.getPeriod(), t);
+            }
+        }
+        List<CalendarHeatmapCardVO.DayPoint> days = new ArrayList<>();
+        LocalDate cursor = current.atDay(1);
+        while (cursor.getMonth() == current.getMonth()) {
+            CalendarHeatmapCardVO.DayPoint point = new CalendarHeatmapCardVO.DayPoint();
+            point.setDate(cursor.format(DATE_FORMATTER));
+            StatsTrendVO t = trendMap.get(point.getDate());
+            point.setExpense(MoneyUtils.priceScale(t == null ? null : t.getExpenseAmount()));
+            point.setIncome(MoneyUtils.priceScale(t == null ? null : t.getIncomeAmount()));
+            days.add(point);
+            cursor = cursor.plusDays(1);
+        }
+        CalendarHeatmapCardVO vo = new CalendarHeatmapCardVO();
+        vo.setMonth(current.toString());
+        vo.setTotalExpense(MoneyUtils.priceScale(summary == null ? null : summary.getTotalExpense()));
+        vo.setTotalIncome(MoneyUtils.priceScale(summary == null ? null : summary.getTotalIncome()));
+        vo.setDays(days);
+        return vo;
+    }
+
+    /**
+     * 分类排行卡：复用分类汇总 SQL（支出分类，金额降序），取 Top 8 并计算占比。
+     */
+    private LeaderboardCardVO buildLeaderboard(Long ledgerId, YearMonth current) {
+        LocalDateTime start = current.atDay(1).atStartOfDay();
+        LocalDateTime end = current.plusMonths(1).atDay(1).atStartOfDay();
+        List<StatsCategorySummaryVO> rows = statsMapper.selectCategorySummary(ledgerId, TYPE_EXPENSE, start, end);
+        BigDecimal totalExpense = BigDecimal.ZERO;
+        if (rows != null) {
+            for (StatsCategorySummaryVO row : rows) {
+                if (row.getTotalAmount() != null) {
+                    totalExpense = totalExpense.add(row.getTotalAmount());
+                }
+            }
+        }
+        List<LeaderboardCardVO.Item> items = new ArrayList<>();
+        if (rows != null) {
+            for (StatsCategorySummaryVO row : rows) {
+                if (items.size() >= LEADERBOARD_TOP_N) {
+                    break;
+                }
+                BigDecimal amount = row.getTotalAmount() == null ? BigDecimal.ZERO : row.getTotalAmount();
+                Long categoryId = row.getCategoryId();
+                LeaderboardCardVO.Item item = new LeaderboardCardVO.Item();
+                item.setCategoryId(categoryId == null ? 0L : categoryId);
+                item.setName(row.getCategoryName() == null ? "未分类" : row.getCategoryName());
+                item.setIcon(row.getCategoryIcon() == null ? "" : row.getCategoryIcon());
+                item.setAmount(MoneyUtils.priceScale(amount));
+                item.setPercent(percentOf(amount, totalExpense));
+                items.add(item);
+            }
+        }
+        LeaderboardCardVO vo = new LeaderboardCardVO();
+        vo.setMonth(current.toString());
+        vo.setTotalExpense(MoneyUtils.priceScale(totalExpense));
+        vo.setItems(items);
+        return vo;
+    }
+
+    /**
+     * 分类对比卡：本月与上月支出分类差额，分别取增加 / 减少 Top 5（差额为 0 的项不展示）。
+     */
+    private CategoryCompareCardVO buildCategoryCompare(Long ledgerId, YearMonth current) {
+        YearMonth last = current.minusMonths(1);
+        List<StatsCategorySummaryVO> currentRows = statsMapper.selectCategorySummary(ledgerId, TYPE_EXPENSE,
+                current.atDay(1).atStartOfDay(), current.plusMonths(1).atDay(1).atStartOfDay());
+        List<StatsCategorySummaryVO> lastRows = statsMapper.selectCategorySummary(ledgerId, TYPE_EXPENSE,
+                last.atDay(1).atStartOfDay(), current.atDay(1).atStartOfDay());
+        Map<Long, BigDecimal> currentMap = new HashMap<>();
+        Map<Long, BigDecimal> lastMap = new HashMap<>();
+        Map<Long, String> nameMap = new HashMap<>();
+        mergeCategorySummary(currentRows, currentMap, nameMap);
+        mergeCategorySummary(lastRows, lastMap, nameMap);
+        Set<Long> categoryIds = new HashSet<>(currentMap.keySet());
+        categoryIds.addAll(lastMap.keySet());
+        List<CategoryCompareCardVO.Item> increased = new ArrayList<>();
+        List<CategoryCompareCardVO.Item> decreased = new ArrayList<>();
+        for (Long categoryId : categoryIds) {
+            BigDecimal amount = currentMap.getOrDefault(categoryId, BigDecimal.ZERO);
+            BigDecimal lastAmount = lastMap.getOrDefault(categoryId, BigDecimal.ZERO);
+            BigDecimal diff = amount.subtract(lastAmount);
+            if (diff.compareTo(BigDecimal.ZERO) == 0) {
+                continue;
+            }
+            CategoryCompareCardVO.Item item = new CategoryCompareCardVO.Item();
+            item.setName(nameMap.getOrDefault(categoryId, "未分类"));
+            item.setAmount(MoneyUtils.priceScale(amount));
+            item.setLastMonthAmount(MoneyUtils.priceScale(lastAmount));
+            item.setDiff(MoneyUtils.priceScale(diff));
+            if (diff.compareTo(BigDecimal.ZERO) > 0) {
+                increased.add(item);
+            } else {
+                decreased.add(item);
+            }
+        }
+        increased.sort(Comparator.comparing(CategoryCompareCardVO.Item::getDiff).reversed());
+        decreased.sort(Comparator.comparing(CategoryCompareCardVO.Item::getDiff));
+        CategoryCompareCardVO vo = new CategoryCompareCardVO();
+        vo.setMonth(current.toString());
+        vo.setLastMonth(last.toString());
+        vo.setIncreased(new ArrayList<>(increased.subList(0, Math.min(increased.size(), CATEGORY_COMPARE_TOP_N))));
+        vo.setDecreased(new ArrayList<>(decreased.subList(0, Math.min(decreased.size(), CATEGORY_COMPARE_TOP_N))));
+        return vo;
+    }
+
+    /**
+     * 合并分类汇总行到金额与名称映射（同分类多行时金额累加，名称取最后一次非空值）
+     */
+    private void mergeCategorySummary(List<StatsCategorySummaryVO> rows, Map<Long, BigDecimal> amountMap,
+                                      Map<Long, String> nameMap) {
+        if (rows == null) {
+            return;
+        }
+        for (StatsCategorySummaryVO row : rows) {
+            Long categoryId = row.getCategoryId() == null ? 0L : row.getCategoryId();
+            BigDecimal amount = row.getTotalAmount() == null ? BigDecimal.ZERO : row.getTotalAmount();
+            amountMap.merge(categoryId, amount, BigDecimal::add);
+            if (row.getCategoryName() != null) {
+                nameMap.put(categoryId, row.getCategoryName());
+            }
+        }
+    }
+
+    /**
      * lambda 查 bill 表区间内收支账单（type IN 1,2）
      */
     private List<Bill> queryBills(Long ledgerId, LocalDateTime start, LocalDateTime end) {
@@ -603,7 +766,7 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     /**
-     * 15 张卡片定义：7 真实 + 8 占位（即将上线）
+     * 15 张卡片定义：10 真实 + 5 占位（即将上线）
      */
     private static List<CardDef> buildCardDefs() {
         List<CardDef> defs = new ArrayList<>();
@@ -613,16 +776,16 @@ public class DashboardServiceImpl implements DashboardService {
         defs.add(new CardDef("today", "今日", "metrics", true));
         defs.add(new CardDef("last7", "近7日", "chart", true));
         defs.add(new CardDef("category_pie", "分类占比", "chart", true));
-        // 9 张占位卡（即将上线）
+        defs.add(new CardDef("calendar_heatmap", "记账日历热力图", "chart", true));
+        defs.add(new CardDef("category_compare", "分类对比", "chart", true));
+        // 5 张占位卡（即将上线）
         defs.add(new CardDef("asset_trend", "资产走势", "chart", false));
-        defs.add(new CardDef("calendar_heatmap", "记账日历热力图", "chart", false));
-        defs.add(new CardDef("category_compare", "分类对比", "chart", false));
         defs.add(new CardDef("weekly_report", "周报", "chart", false));
         defs.add(new CardDef("monthly_report", "月报", "chart", false));
         defs.add(new CardDef("yearly_report", "年报", "chart", false));
         defs.add(new CardDef("budget_warning", "预算预警", "metrics", true));
         defs.add(new CardDef("quick_add", "快捷记账面板", "quick", false));
-        defs.add(new CardDef("leaderboard", "排行", "chart", false));
+        defs.add(new CardDef("leaderboard", "排行", "chart", true));
         return defs;
     }
 
