@@ -67,7 +67,7 @@
 - **2026-12-03 微信对外转账本人确认（后端 + H5 已发布）**：仅在成功、正额、支出、完整交易号、单渠道且无内部划转/退款/失败矛盾时，把“转账”置为 `EXTERNAL_PAYMENT_CONFIRM` **待核**，不自动 READY；本人明确选择具体行“记为对外支出”后才纳入，同轨多钱包须本人明确选钱包。新增可选 `externalExpenseRows`/`confirmedWalletRows`；旧调用不传时保持原严格规则，无新工具/表列/迁移/Token。
 - **2026-12-03 微信零钱通渠道误判修复（仅后端已发布）**：仅支付方式完整值为“零钱通”时不再把该渠道本身当作内部划转；“转账”仍不自动 READY，明确对外付款仍待本人确认。type/status、用途、收款方及混合/退款/失败负例仍不可确认，钱包、来源与写入核心未改。
 - **2026-12-04 PC 批次页面 H5 静态增量**：账单导入/核对、返回与批次续办为 H5 展现层发布，不改 MCP 工具目录、scope、服务端写入或回执；以[上线部署文档](上线部署文档.md)顶部为准。
-- **主仓与已发候选的口径（2026-12-10 更新）**：H5 与后端均已完成主仓回填——后端以 `20261206-placeholder-assets-114525d9-a1`（当前生产）源码树整树对齐，含 `read|write + includeRemark`、`apply_bill_import`/`get_bill_import_receipt`/`submit_structured_bills`/`get_structured_bill_receipt`、PDF 文本层解析、来源身份/渠道列与受限补录（默认关闭）；H5 `web/src/pages/security/mcp-token.vue` 与批量账单页按已发候选合并式回填。**主仓已与已发谱系同源**，但回填未发布、未迁移、未提交；线上仍以当前生产 JAR/H5 为准，回填不构成线上能力变更，也不代表真实 Token/入账已验收。
+- **主仓与已发候选的口径（2026-12-10 更新，2026-12-12 补记发布与推送事实）**：H5 与后端均已完成主仓回填——后端以 `20261206-placeholder-assets-114525d9-a1`（当前生产）源码树整树对齐，含 `read|write + includeRemark`、`apply_bill_import`/`get_bill_import_receipt`/`submit_structured_bills`/`get_structured_bill_receipt`、PDF 文本层解析、来源身份/渠道列与受限补录（默认关闭）；H5 `web/src/pages/security/mcp-token.vue` 与批量账单页按已发候选合并式回填。**主仓已与已发谱系同源**；回填代码已随 2026-12-12 统一窗口发布（后端 `20261212-unified-ea20a293-a1`，RID/pins 与健康见[上线部署文档](上线部署文档.md) §0），主仓已提交推送；授权迁移仍未执行（迁移本就不执行）。回填不改变已发范围，也不代表真实 Token/入账已验收。
 
 ### 回执与入口边界
 
