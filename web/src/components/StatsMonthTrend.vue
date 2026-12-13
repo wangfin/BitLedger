@@ -345,12 +345,14 @@ export default {
 
 <style scoped>
 .month-trend { position: relative; user-select: none; }
-.trend-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
-.trend-modes { display:inline-flex; gap:2px; padding:3px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--color-neutral-50); }
+/* 固定槽位：左侧显示模式、右侧图例定宽，刻度控件不被图例项增减推挤 */
+.trend-head { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
+.trend-modes { flex:0 0 auto; display:inline-flex; gap:2px; padding:3px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--color-neutral-50); }
 .trend-modes button { border:0; border-radius:calc(var(--radius-sm) - 2px); padding:6px 10px; color:var(--text-secondary); background:transparent; font:inherit; font-size:13px; cursor:pointer; }
 .trend-modes button[aria-pressed="true"] { color:var(--color-primary-600); background:var(--surface); box-shadow:var(--shadow-sm); }
 .trend-modes button:focus-visible { outline:2px solid var(--color-primary-500); outline-offset:2px; }
-.trend-legend { display:flex; justify-content:flex-end; gap:16px; color:var(--text-secondary); font-size:13px; }
+.trend-scales { margin-left:auto; }
+.trend-legend { flex:0 0 132px; min-width:0; display:flex; justify-content:flex-end; gap:16px; color:var(--text-secondary); font-size:13px; overflow:hidden; }
 .trend-legend text { display:flex; align-items:center; gap:6px; }
 .trend-legend .legend-mark { display:inline-block; width:9px; height:9px; flex:none; }
 .trend-legend .legend-income { border-radius:50%; }
@@ -377,6 +379,6 @@ export default {
 .tooltip-date { color:var(--text-primary); font-weight:600; }
 .trend-hint { display:block; margin-top:8px; text-align:right; color:var(--text-tertiary); font-size:12px; }
 .trend-live { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
-@media (max-width: 760px) { .chart-frame { height:270px; } .trend-modes button { padding:5px 7px; font-size:12px; } .trend-legend { font-size:11px; gap:9px; } }
+@media (max-width: 760px) { .chart-frame { height:270px; } .trend-modes button { padding:5px 7px; font-size:12px; } .trend-legend { flex:0 0 100px; font-size:11px; gap:9px; } }
 @media (prefers-reduced-motion: reduce) { .trend-modes button { transition:none; } }
 </style>

@@ -1053,6 +1053,16 @@ export default {
     font-size: var(--pc-font-display);
     line-height: 1.2;
   }
+  /* 总资产/负资产：数值 16px 档 → 24px（metric），标签 12px → 13px；净资产 28px 保持 */
+  html:not(.bl-ios-standalone) .asset-page .summary-label {
+    font-size: var(--pc-font-secondary);
+  }
+  html:not(.bl-ios-standalone) .asset-page .summary-value {
+    font-size: var(--pc-font-metric);
+    line-height: 1.2;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
   html:not(.bl-ios-standalone) .asset-page .group-title,
   html:not(.bl-ios-standalone) .asset-page .group-subtotal,
   html:not(.bl-ios-standalone) .asset-page .wallet-balance,

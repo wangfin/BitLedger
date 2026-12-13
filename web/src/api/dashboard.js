@@ -6,11 +6,11 @@ import { get, post } from '@/utils/request.js'
  */
 
 /**
- * 获取 dashboard 9 真实 + 5 占位的 bundle（首页嵌入 + 管理页用）
+ * 获取 dashboard bundle（首页 7 张职责卡 + 统计页分类环比用；后端仍可能返回旧 leaderboard 块）
  * @param {Number} ledgerId 账本 id
  * @returns {Promise<Object>} DashboardBundleVO:
  *   { monthBudget, budgetWarning, monthExpense, monthIncome, today, last7, categoryPie,
- *     leaderboard, categoryCompare, enabledCodes }
+ *     categoryCompare, enabledCodes, leaderboard? }
  */
 export function getDashboardBundle(ledgerId) {
   return get('/dashboard/bundle', { ledgerId })
@@ -26,7 +26,7 @@ export function updateDashboardCards(bo) {
 }
 
 /**
- * 列出 15 张卡（管理页用）
+ * 列出卡片定义（管理页用；页面按当前首页职责过滤已迁出的排行/分类对比）
  * @param {Number} ledgerId 账本 id
  * @returns {Promise<Array>} [{ cardCode, cardName, cardCategory, enabled, sort, comingSoon, data }]
  */

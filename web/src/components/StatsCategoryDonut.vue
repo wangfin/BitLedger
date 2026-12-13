@@ -360,7 +360,7 @@ export default {
       return rows.map((row) => ({
         ...row,
         key: row.unresolved ? row.key : row.direct ? `direct:${row.rootId}` : row.key,
-        name: row.unresolved ? row.name : row.direct ? `${row.rootName} · 直接记账` : row.name,
+        name: row.unresolved ? row.name : row.direct ? row.rootName : row.name,
         parentName: row.unresolved ? '层级无法识别' : row.rootName,
       }))
     },

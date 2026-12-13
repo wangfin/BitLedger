@@ -1243,6 +1243,8 @@ function pad(n) {
   width: 14.28%;
   padding: 4rpx;
   box-sizing: border-box;
+  display: flex;
+  align-items: stretch;
 }
 
 .empty-cell {
@@ -1254,6 +1256,10 @@ function pad(n) {
   display: flex;
   flex-direction: column;
   align-items: center;
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
+  box-sizing: border-box;
   padding: 12rpx 0;
   border-radius: 8rpx;
 }
@@ -1442,7 +1448,7 @@ function pad(n) {
 @media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
   html:not(.bl-ios-standalone) .calendar-page {
     display: grid;
-    grid-template-columns: minmax(250px, 330px) minmax(0, 1fr) 340px;
+    grid-template-columns: minmax(250px, 330px) minmax(0, 1fr) 300px;
     grid-template-areas:
       "ledger month month"
       "cal cal side";

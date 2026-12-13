@@ -444,81 +444,100 @@
         </view>
       </view>
 
-      <!-- 近 12 月收支对比 -->
-      <view class="card month-compare-card">
-        <view class="card-header">
-          <text class="card-title">近 12 月收支对比</text>
-          <text class="card-sub">含当前月</text>
-        </view>
-        <view v-if="isScopeView" class="scope-unavailable">该维度仅支持当前账本；范围视图不展示跨账本近 12 月对比。</view>
-        <view v-else-if="monthCompareLoading && monthCompareList.length === 0" class="no-data">加载中...</view>
-        <view v-else-if="monthCompareError" class="no-data">
-          近 12 月收支加载失败
-          <text class="inline-retry" role="button" tabindex="0" @tap="loadMonthCompare" @keydown.enter.prevent="loadMonthCompare" @keydown.space.prevent="loadMonthCompare">重试</text>
-        </view>
-        <StatsMonthCompare
-          v-else
-          :rows="monthCompareList"
-          :formatter="formatYuan"
-          :drillable="!isScopeView"
-          @drill-month="onDrillMonth"
-        />
-      </view>
-
-      <!-- 星期消费分布 -->
-      <view class="card weekday-card">
-        <view class="card-header">
-          <text class="card-title">星期消费分布</text>
-          <text class="card-sub">{{ periodText }}</text>
-        </view>
-        <view v-if="scopeAmountsUnavailable" class="scope-unavailable">混合币种或币种未确认，暂不显示星期分布</view>
-        <view v-else-if="weekdayHint" class="no-data">{{ weekdayHint }}</view>
-        <StatsWeekdayBars v-else :rows="weekdayRows" :formatter="formatYuan" />
-      </view>
-
-      <!-- 结余累计曲线 -->
-      <view class="card balance-card">
-        <view class="card-header">
-          <text class="card-title">结余累计</text>
-          <text class="card-sub">{{ periodText }}</text>
-        </view>
-        <view v-if="scopeAmountsUnavailable" class="scope-unavailable">混合币种或币种未确认，暂不显示结余累计</view>
-        <view v-else-if="balanceHint" class="no-data">{{ balanceHint }}</view>
-        <StatsBalanceCumulative v-else :rows="cumulativeRows" :formatter="formatYuan" />
-      </view>
-
-      <!-- 大额支出 Top 10（当前账本） -->
-      <view class="card top-expense-card">
-        <view class="card-header">
-          <text class="card-title">大额支出 Top 10</text>
-          <text class="card-sub">{{ periodText }}</text>
-        </view>
-        <view v-if="isScopeView" class="scope-unavailable">该维度仅支持当前账本；范围视图不展示跨账本大额支出。</view>
-        <view v-else-if="topExpensesLoading" class="no-data">加载中...</view>
-        <view v-else-if="topExpensesError" class="no-data">
-          大额支出加载失败
-          <text class="inline-retry" role="button" tabindex="0" @tap="retryTopExpenses" @keydown.enter.prevent="retryTopExpenses" @keydown.space.prevent="retryTopExpenses">重试</text>
-        </view>
-        <view v-else-if="!topExpenses.length" class="no-data">本周期暂无支出</view>
-        <view v-else class="top-expense-list">
-          <view
-            v-for="(item, index) in topExpenses"
-            :key="item.billId"
-            class="top-expense-row"
-            role="button"
-            tabindex="0"
-            :aria-label="`第 ${index + 1} 名，${item.categoryName || '未分类'}，${formatYuan(item.amount)}，查看账单详情`"
-            @tap="openBillDetail(item)"
-            @keydown.enter.prevent="openBillDetail(item)"
-            @keydown.space.prevent="openBillDetail(item)"
-          >
-            <text class="top-expense-rank" :class="{ 'rank-top': index < 3 }">{{ index + 1 }}</text>
-            <view class="top-expense-main">
-              <text class="top-expense-name">{{ item.categoryName || '未分类' }}</text>
-              <text class="top-expense-meta">{{ topExpenseMeta(item) }}</text>
-            </view>
-            <text class="top-expense-amount money-out">-{{ formatYuan(item.amount) }}</text>
+      <!-- 月视图洞察区：对比卡固定宽槽，星期/累计/Top10 采用次宽槽；分类环比独占整行 -->
+      <view class="stats-insights" :class="{ 'stats-insights-scope': isScopeView }">
+        <!-- 近 12 月收支对比 -->
+        <view class="card month-compare-card">
+          <view class="card-header">
+            <text class="card-title">近 12 月收支对比</text>
+            <text class="card-sub">含当前月</text>
           </view>
+          <view v-if="isScopeView" class="scope-unavailable">该维度仅支持当前账本；范围视图不展示跨账本近 12 月对比。</view>
+          <view v-else-if="monthCompareLoading && monthCompareList.length === 0" class="no-data">加载中...</view>
+          <view v-else-if="monthCompareError" class="no-data">
+            近 12 月收支加载失败
+            <text class="inline-retry" role="button" tabindex="0" @tap="loadMonthCompare" @keydown.enter.prevent="loadMonthCompare" @keydown.space.prevent="loadMonthCompare">重试</text>
+          </view>
+          <StatsMonthCompare
+            v-else
+            :rows="monthCompareList"
+            :formatter="formatYuan"
+            :drillable="!isScopeView"
+            @drill-month="onDrillMonth"
+          />
+        </view>
+
+        <!-- 星期消费分布 -->
+        <view class="card weekday-card">
+          <view class="card-header">
+            <text class="card-title">星期消费分布</text>
+            <text class="card-sub">{{ periodText }}</text>
+          </view>
+          <view v-if="scopeAmountsUnavailable" class="scope-unavailable">混合币种或币种未确认，暂不显示星期分布</view>
+          <view v-else-if="weekdayHint" class="no-data">{{ weekdayHint }}</view>
+          <StatsWeekdayBars v-else :rows="weekdayRows" :formatter="formatYuan" />
+        </view>
+
+        <!-- 结余累计曲线 -->
+        <view class="card balance-card">
+          <view class="card-header">
+            <text class="card-title">结余累计</text>
+            <text class="card-sub">{{ periodText }}</text>
+          </view>
+          <view v-if="scopeAmountsUnavailable" class="scope-unavailable">混合币种或币种未确认，暂不显示结余累计</view>
+          <view v-else-if="balanceHint" class="no-data">{{ balanceHint }}</view>
+          <StatsBalanceCumulative v-else :rows="cumulativeRows" :formatter="formatYuan" />
+        </view>
+
+        <!-- 大额支出 Top 10（当前账本） -->
+        <view class="card top-expense-card">
+          <view class="card-header">
+            <text class="card-title">大额支出 Top 10</text>
+            <text class="card-sub">{{ periodText }}</text>
+          </view>
+          <view v-if="isScopeView" class="scope-unavailable">该维度仅支持当前账本；范围视图不展示跨账本大额支出。</view>
+          <view v-else-if="topExpensesLoading" class="no-data">加载中...</view>
+          <view v-else-if="topExpensesError" class="no-data">
+            大额支出加载失败
+            <text class="inline-retry" role="button" tabindex="0" @tap="retryTopExpenses" @keydown.enter.prevent="retryTopExpenses" @keydown.space.prevent="retryTopExpenses">重试</text>
+          </view>
+          <view v-else-if="!topExpenses.length" class="no-data">本周期暂无支出</view>
+          <view v-else class="top-expense-list">
+            <view
+              v-for="(item, index) in topExpenses"
+              :key="item.billId"
+              class="top-expense-row"
+              role="button"
+              tabindex="0"
+              :aria-label="`第 ${index + 1} 名，${item.categoryName || '未分类'}，${formatYuan(item.amount)}，查看账单详情`"
+              @tap="openBillDetail(item)"
+              @keydown.enter.prevent="openBillDetail(item)"
+              @keydown.space.prevent="openBillDetail(item)"
+            >
+              <text class="top-expense-rank" :class="{ 'rank-top': index < 3 }">{{ index + 1 }}</text>
+              <view class="top-expense-main">
+                <text class="top-expense-name">{{ item.categoryName || '未分类' }}</text>
+                <text class="top-expense-meta">{{ topExpenseMeta(item) }}</text>
+              </view>
+              <text class="top-expense-amount money-out">-{{ formatYuan(item.amount) }}</text>
+            </view>
+          </view>
+        </view>
+
+        <!-- 分类环比：首页迁入，复用 dashboard bundle.categoryCompare -->
+        <view class="card category-compare-card">
+          <view class="card-header">
+            <text class="card-title">分类环比</text>
+            <text class="card-sub">{{ categoryCompareMonthLabel }}</text>
+          </view>
+          <view v-if="isScopeView" class="scope-unavailable">该维度仅支持当前账本；范围视图不展示跨账本分类环比。</view>
+          <view v-else-if="categoryCompareLoading" class="no-data">加载中...</view>
+          <view v-else-if="categoryCompareError" class="no-data">
+            分类环比加载失败
+            <text class="inline-retry" role="button" tabindex="0" @tap="loadCategoryCompare" @keydown.enter.prevent="loadCategoryCompare" @keydown.space.prevent="loadCategoryCompare">重试</text>
+          </view>
+          <view v-else-if="!categoryCompare" class="no-data">暂无分类环比数据</view>
+          <CategoryCompareCard v-else :data="categoryCompare" embedded />
         </view>
       </view>
 
@@ -608,6 +627,7 @@ import { handleError } from '@/utils/error'
 import { formatYuan, formatDate } from '@/utils/format'
 import { getCategorySummary, getStatsTrend, getStatsSummary, getTagSummary, getDailyAverage, getStatsScope, getTopExpenses } from '@/api/stats'
 import { getCategoryPage } from '@/api/category'
+import { getDashboardBundle } from '@/api/dashboard'
 import { getAssetSummary } from '@/api/wallet'
 import { getBudgetMonth } from '@/api/budget'
 import { queryBills, monthlyReport, sceneReport } from '@/api/ai'
@@ -620,6 +640,7 @@ import StatsCategoryDonut from '@/components/StatsCategoryDonut.vue'
 import StatsMonthCompare from '@/components/StatsMonthCompare.vue'
 import StatsWeekdayBars from '@/components/StatsWeekdayBars.vue'
 import StatsBalanceCumulative from '@/components/StatsBalanceCumulative.vue'
+import CategoryCompareCard from '@/components/dashboard/CategoryCompareCard.vue'
 
 // 环形图色板（区分色固定，首色随主题主色，按分类顺序循环取色）
 const CHART_COLORS_BASE = ['#ff4d4f', '#07c160', '#ff9f43', '#9b59b6', '#00b5ad', '#e91e63', '#607d8b']
@@ -635,7 +656,7 @@ function themePrimary(theme) {
 
 export default {
   name: 'StatsIndex',
-  components: { DesktopTabNav, DesktopLedgerPicker, StatsMonthTrend, StatsCategoryDonut, StatsMonthCompare, StatsWeekdayBars, StatsBalanceCumulative },
+  components: { DesktopTabNav, DesktopLedgerPicker, StatsMonthTrend, StatsCategoryDonut, StatsMonthCompare, StatsWeekdayBars, StatsBalanceCumulative, CategoryCompareCard },
   data() {
     return {
       periodTabs: [
@@ -725,6 +746,12 @@ export default {
       monthCompareSeq: 0,
       topExpensesSeq: 0,
       dayTrendSeq: 0,
+      // 分类环比（当前账本；复用 dashboard bundle.categoryCompare）
+      categoryCompare: null,
+      categoryCompareLoading: false,
+      categoryCompareError: false,
+      categoryCompareKey: '',
+      categoryCompareSeq: 0,
     }
   },
   computed: {
@@ -748,6 +775,14 @@ export default {
     },
     scopeLedgerCount() {
       return this.scopeLedgers.length
+    },
+    categoryCompareMonthLabel() {
+      const month = this.categoryCompare && this.categoryCompare.month
+      const lastMonth = this.categoryCompare && this.categoryCompare.lastMonth
+      const ok = (value) => /^\d{4}-\d{2}$/.test(value || '')
+      if (!ok(month) || !ok(lastMonth)) return ''
+      const short = (value) => (value.slice(0, 4) === month.slice(0, 4) ? `${Number(value.slice(5))}月` : `${value.slice(0, 4)}年${Number(value.slice(5))}月`)
+      return `${short(month)} vs ${short(lastMonth)}`
     },
     scopeNoticeTitle() {
       if (this.scopeError) return '统计加载失败'
@@ -1254,11 +1289,47 @@ export default {
         }
       }
     },
-    // 新统计卡统一入口：三项各自带序号与降级，互不影响既有整页统计
+    // 新统计卡统一入口：各自带序号与降级，互不影响既有整页统计
     loadEnhancements() {
       this.loadMonthCompare()
       this.loadTopExpenses()
       this.loadDayGranularityTrend()
+      this.loadCategoryCompare()
+    },
+    // 分类环比：复用 dashboard bundle 的 categoryCompare 块；仅当前账本，按账本+当前月缓存
+    async loadCategoryCompare() {
+      const seq = ++this.categoryCompareSeq
+      if (this.isScopeView) {
+        this.categoryCompare = null
+        this.categoryCompareLoading = false
+        this.categoryCompareError = false
+        this.categoryCompareKey = ''
+        return
+      }
+      const ledgerId = this.currentLedgerId
+      if (!ledgerId) {
+        this.categoryCompare = null
+        this.categoryCompareLoading = false
+        this.categoryCompareError = false
+        return
+      }
+      const key = `${ledgerId}|${formatDate(new Date(), 'YYYY-MM')}`
+      if (this.categoryCompareKey === key && this.categoryCompare && !this.categoryCompareError) return
+      this.categoryCompareKey = key
+      this.categoryCompareError = false
+      this.categoryCompareLoading = true
+      try {
+        const bundle = (await getDashboardBundle(ledgerId)) || {}
+        if (seq !== this.categoryCompareSeq || this.isScopeView
+            || String(this.currentLedgerId) !== String(ledgerId)) return
+        this.categoryCompare = bundle.categoryCompare || null
+      } catch (err) {
+        if (seq !== this.categoryCompareSeq) return
+        this.categoryCompare = null
+        this.categoryCompareError = true
+      } finally {
+        if (seq === this.categoryCompareSeq) this.categoryCompareLoading = false
+      }
     },
     // 近 12 月收支对比：锚定当前自然月，固定 12 个月（含当前月），空月补 0
     async loadMonthCompare() {
@@ -2010,6 +2081,11 @@ function periodStartOf(date, type) {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+/* 月视图洞察区：移动端保持原卡片流；PC 在其内部单独控制对比卡/次卡配比 */
+.stats-insights {
+  display: contents;
 }
 
 /* 汇总卡片 */
@@ -3135,39 +3211,35 @@ function periodStartOf(date, type) {
       grid-template-columns: minmax(0, 1.2fr) minmax(440px, 1fr);
     }
   }
-  /* 月视图：4 个新增维度固定为 metrics 之后的 2×2 区块，避免与 AI/标签卡随机混排 */
+  /* 月视图：洞察区固定为 metrics 之后的独立区块，避免与 AI/标签卡随机混排。
+     对比卡与星期/累计/Top 卡在区块内单独配比（对比卡主槽更宽），分类环比独占整行；
+     外层 trend/category 的列配比不受影响。 */
   @media (min-width: 1240px) {
-    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month:not(.stats-cards-scope) > .month-compare-card {
-      grid-column: 1;
+    html:not(.bl-ios-standalone) .stats-cards .stats-insights {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+      gap: 16px;
+      align-items: stretch;
+    }
+    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month .stats-insights {
       grid-row: 4;
     }
-    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month:not(.stats-cards-scope) > .weekday-card {
-      grid-column: 2;
-      grid-row: 4;
-    }
-    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month:not(.stats-cards-scope) > .balance-card {
-      grid-column: 1;
+    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month.stats-cards-scope .stats-insights {
       grid-row: 5;
     }
-    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month:not(.stats-cards-scope) > .top-expense-card {
-      grid-column: 2;
-      grid-row: 5;
+    html:not(.bl-ios-standalone) .stats-insights > .card {
+      margin: 0;
+      min-width: 0;
     }
-    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month.stats-cards-scope > .month-compare-card {
-      grid-column: 1;
-      grid-row: 5;
+    html:not(.bl-ios-standalone) .stats-insights > .category-compare-card {
+      grid-column: 1 / -1;
     }
-    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month.stats-cards-scope > .weekday-card {
-      grid-column: 2;
-      grid-row: 5;
-    }
-    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month.stats-cards-scope > .balance-card {
-      grid-column: 1;
-      grid-row: 6;
-    }
-    html:not(.bl-ios-standalone) .stats-cards.stats-cards-month.stats-cards-scope > .top-expense-card {
-      grid-column: 2;
-      grid-row: 6;
+    @media (min-width: 1440px) {
+      html:not(.bl-ios-standalone) .stats-cards .stats-insights {
+        /* 近 12 月对比需要 12 组柱位，进一步向对比卡倾斜（参照分类卡 1.2:1 的成对思路） */
+        grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+      }
     }
   }
   @media (min-width: 1800px) {

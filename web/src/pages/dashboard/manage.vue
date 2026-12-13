@@ -1,10 +1,12 @@
 <template>
   <view class="manage-page">
+    <!-- 宽屏普通浏览器复用固定左栏；数据卡片管理入口在「我的」，切换只跳原有 tab -->
+    <desktop-tab-nav active="mine" />
     <PageHeader title="数据卡片管理" />
 
     <view class="manage-body">
       <view class="summary-bar">
-        <text class="summary-text">已开启 <text class="summary-num">{{ enabledCount }}</text>/14</text>
+        <text class="summary-text">已开启 <text class="summary-num">{{ enabledCount }}</text>/{{ cards.length }}</text>
         <text v-if="saving" class="summary-saving">保存中…</text>
       </view>
 
@@ -59,12 +61,17 @@ import { useLedgerStore } from '@/store/ledger'
 import { useThemeStore } from '@/store/theme'
 import { handleError } from '@/utils/error'
 import { listDashboardCards, updateDashboardCards } from '@/api/dashboard'
+import DesktopTabNav from '@/components/DesktopTabNav.vue'
 
 const CATEGORY_NAME = {
   metrics: '指标',
   chart: '图表',
   quick: '快捷',
 }
+
+// 已迁出首页的卡片：排行由分类占比全量图例承担，分类环比在统计页展示；
+// 后端 cards/list 仍可能返回旧定义，管理页只展示当前首页职责内的 12 张（7 真实 + 5 占位）。
+const REMOVED_CARD_CODES = ['leaderboard', 'category_compare']
 
 // 卡片图标：仅使用 web/src/static/iconfont/symbol-iconfont.js 已确认存在的 SVG Symbol
 const CARD_ICON = {
@@ -82,7 +89,7 @@ const CARD_ICON_NAME = {
 
 export default {
   name: 'DashboardManage',
-  components: { PageHeader, CategoryIcon },
+  components: { PageHeader, CategoryIcon, DesktopTabNav },
   data() {
     return {
       cards: [],
@@ -118,7 +125,8 @@ export default {
           uni.showToast({ title: '请先选择账本', icon: 'none' })
           return
         }
-        this.cards = (await listDashboardCards(this.currentLedgerId)) || []
+        const all = (await listDashboardCards(this.currentLedgerId)) || []
+        this.cards = all.filter((c) => !REMOVED_CARD_CODES.includes(c.cardCode))
       } catch (err) {
         handleError(err)
       }
@@ -148,10 +156,6 @@ export default {
                   ? '本月分类支出占比'
                   : card.cardCode === 'budget_warning'
                     ? '本月总预算与分类预算预警'
-                  : card.cardCode === 'category_compare'
-                    ? '本月与上月分类支出对比'
-                  : card.cardCode === 'leaderboard'
-                    ? '本月支出分类排行'
                   : `${cat}类卡片`
     },
     async onMove(index, dir) {
@@ -321,5 +325,13 @@ function themePrimary(theme) {
 .summary-text { font-size: var(--pc-font-secondary); }
 .summary-saving, .coming-badge, .card-desc { font-size: var(--pc-font-caption); }
 .move-btn { font-size: var(--pc-font-body); }
+}
+
+/* 宽屏普通浏览器：复用 DesktopTabNav 固定左栏，仅让本页根节点右移出左栏。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html.bl-desktop-mode .manage-page {
+    padding-left: var(--bl-desktop-nav-width, 216px);
+    box-sizing: border-box;
+  }
 }
 </style>

@@ -1,5 +1,5 @@
 <template>
-  <view class="month-compare" role="group" :aria-label="cardLabel">
+  <view class="month-compare" :class="{ 'has-active': hoverIndex >= 0 }" role="group" :aria-label="cardLabel">
     <view class="compare-head">
       <view class="compare-legend">
         <text class="legend-item money-in"><i class="legend-swatch legend-income" aria-hidden="true"></i>收入</text>
@@ -161,26 +161,32 @@ export default {
 
 <style scoped>
 .month-compare { margin-top: 12px; }
-.compare-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
-.compare-legend { display: flex; gap: 14px; color: var(--text-secondary); font-size: 12px; }
+/* 固定槽位：图例与读出台各占等宽弹性槽，刻度控件居中；读出台文本变化不推挤控件 */
+.compare-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.compare-legend { flex: 1 1 0; min-width: 0; display: flex; gap: 14px; color: var(--text-secondary); font-size: 12px; }
 .legend-item { display: inline-flex; align-items: center; gap: 5px; }
 .legend-swatch { display: inline-block; width: 8px; height: 8px; }
 .legend-income { border-radius: 50%; background: currentColor; }
 .legend-expense { transform: rotate(45deg); background: currentColor; }
 /* 与 StatsMonthTrend 的 trend-scales 同款分段控件 */
-.compare-scales { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--color-neutral-50); }
+.compare-scales { flex: 0 0 auto; display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--color-neutral-50); }
 .compare-scales button { border: 0; border-radius: calc(var(--radius-sm) - 2px); padding: 6px 10px; color: var(--text-secondary); background: transparent; font: inherit; font-size: 13px; cursor: pointer; }
 .compare-scales button[aria-pressed="true"] { color: var(--color-primary-600); background: var(--surface); box-shadow: var(--shadow-sm); }
 .compare-scales button:focus-visible { outline: 2px solid var(--color-primary-500); outline-offset: 2px; }
 .compare-scales button:disabled { opacity: .55; cursor: default; }
-.compare-readout { color: var(--text-tertiary); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.compare-readout { flex: 1 1 0; min-width: 0; color: var(--text-tertiary); font-size: 12px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .compare-plot { position: relative; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: end; gap: 2px; }
 .compare-plot-log { padding-left: 56px; }
 .compare-y-axis { position: absolute; left: 0; top: 2px; width: 50px; height: 120px; color: var(--text-tertiary); font-size: 12px; font-variant-numeric: tabular-nums; }
 .compare-y-axis text { position: absolute; right: 0; transform: translateY(50%); white-space: nowrap; }
-.compare-group { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 2px 0 0; border-radius: var(--radius-sm); }
+.compare-group { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 2px 0 0; border-radius: var(--radius-sm); transition: background-color 150ms ease; }
 .compare-group.drillable { cursor: pointer; }
 .compare-group.drillable:hover, .compare-group.active { background: var(--color-primary-50); }
+/* 与分类环一致的预览语言：当前组强调、其余组淡化；读出台已在头部联动 */
+.compare-group.active .compare-track { box-shadow: inset 0 0 0 1px var(--border-strong); }
+.month-compare.has-active .compare-group:not(.active) .compare-bar { opacity: 0.28; }
+.month-compare.has-active .compare-group:not(.active) .compare-label { opacity: 0.55; }
+.compare-track, .compare-bar, .compare-label { transition: opacity 150ms ease, box-shadow 150ms ease; }
 .compare-group:focus-visible { outline: 2px solid var(--color-primary-500); outline-offset: 1px; }
 .compare-bars { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 2px; width: 100%; height: 120px; border-bottom: 1px solid var(--border); }
 .compare-grid-line { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed var(--border); pointer-events: none; }
@@ -202,5 +208,7 @@ export default {
   .compare-legend { font-size: var(--pc-font-caption); }
   .compare-label { font-size: 11px; }
 }
-@media (prefers-reduced-motion: reduce) { .compare-group { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .compare-group, .compare-track, .compare-bar, .compare-label { transition: none; }
+}
 </style>

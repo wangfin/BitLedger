@@ -1,5 +1,5 @@
 <template>
-  <view class="balance-cum" role="group" aria-label="结余累计曲线">
+  <view class="balance-cum" :class="{ 'has-active': !!activePoint }" role="group" aria-label="结余累计曲线">
     <view class="balance-cum-head">
       <view class="balance-cum-modes" role="group" aria-label="累计口径">
         <button
@@ -42,8 +42,8 @@
           v-if="activePoint"
           :cx="activePoint.x"
           :cy="activePoint.y"
-          r="4"
-          class="cum-dot"
+          r="5"
+          class="cum-dot cum-dot-active"
           :class="mode === 'expense' ? 'money-out' : activeValue < 0 ? 'money-out' : activeValue > 0 ? 'money-in' : 'money-neutral'"
         />
       </svg>
@@ -241,7 +241,7 @@ export default {
 .balance-cum-modes button { border: 0; border-radius: calc(var(--radius-sm) - 2px); padding: 6px 10px; color: var(--text-secondary); background: transparent; font: inherit; font-size: 13px; cursor: pointer; }
 .balance-cum-modes button[aria-pressed="true"] { color: var(--color-primary-600); background: var(--surface); box-shadow: var(--shadow-sm); }
 .balance-cum-modes button:focus-visible { outline: 2px solid var(--color-primary-500); outline-offset: 2px; }
-.balance-cum-caption { color: var(--text-tertiary); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.balance-cum-caption { flex: 1 1 0; min-width: 0; text-align: right; color: var(--text-tertiary); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .balance-cum-frame { position: relative; height: 200px; margin-left: 56px; outline: none; touch-action: pan-y; }
 .balance-cum-frame:focus-visible { box-shadow: 0 0 0 2px var(--color-primary-300); border-radius: var(--radius-sm); }
 .balance-cum-svg { width: 100%; height: 100%; overflow: visible; }
@@ -249,9 +249,12 @@ export default {
 .balance-cum-yaxis text { position: absolute; right: 0; transform: translateY(-50%); white-space: nowrap; }
 .grid-line { stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 5; }
 .zero-line { stroke: var(--border-strong); stroke-width: 1.5; }
-.cum-line { stroke: currentColor; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.cum-line { stroke: currentColor; stroke-width: 2.5; vector-effect: non-scaling-stroke; transition: opacity 150ms ease; }
 .crosshair { stroke: var(--text-tertiary); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
-.cum-dot { fill: var(--surface); stroke: currentColor; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.cum-dot { fill: var(--surface); stroke: currentColor; stroke-width: 2.5; vector-effect: non-scaling-stroke; transition: stroke-width 150ms ease; }
+.cum-dot-active { stroke-width: 4; }
+/* 与分类环一致的预览语言：当前点/十字线强调，其余曲线淡化 */
+.balance-cum.has-active .cum-line { opacity: 0.32; }
 .balance-cum-tooltip { position: absolute; z-index: 2; width: 128px; box-sizing: border-box; display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border: 1px solid var(--color-primary-100); border-radius: var(--radius-md); background: var(--surface-elevated); box-shadow: var(--shadow-md); color: var(--text-secondary); font-size: 12px; pointer-events: none; white-space: nowrap; }
 .cum-tip-date { color: var(--text-primary); font-weight: 600; }
 .balance-cum-hint { position: absolute; right: 4px; top: 4px; color: var(--text-tertiary); font-size: 11px; pointer-events: none; }
@@ -269,5 +272,5 @@ export default {
   .balance-cum-yaxis, .balance-cum-axis { font-size: var(--pc-font-caption); }
   .balance-cum-caption { font-size: var(--pc-font-caption); }
 }
-@media (prefers-reduced-motion: reduce) { .cum-line { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .cum-line, .cum-dot { transition: none; } }
 </style>

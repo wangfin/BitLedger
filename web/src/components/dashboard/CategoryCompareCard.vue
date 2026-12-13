@@ -1,11 +1,11 @@
 <template>
-  <view class="card" @tap="$emit('tap')">
-    <view class="card-heading">
+  <view :class="embedded ? 'cat-compare-embed' : 'card'" @tap="$emit('tap')">
+    <view v-if="!embedded" class="card-heading">
       <text class="card-title">分类对比</text>
       <text class="month">{{ monthLabel }}</text>
     </view>
     <view v-if="!increased.length && !decreased.length" class="no-data">本月与上月支出无变化</view>
-    <view v-else class="cmp-groups">
+    <view v-else class="cmp-groups" :class="{ 'cmp-groups-embed': embedded }">
       <view v-if="increased.length" class="cmp-group">
         <text class="cmp-title">支出增加</text>
         <!-- 支出增加对用户不利：差额用 money-out 语义色；支出减少用 money-in -->
@@ -37,7 +37,9 @@ import { formatYuan } from '@/utils/format'
 export default {
   name: 'CategoryCompareCard',
   props: {
-    data: { type: Object, default: null }
+    data: { type: Object, default: null },
+    // 嵌入式：去掉独立卡片外壳与标题，由统计页卡片头提供标题/月份
+    embedded: { type: Boolean, default: false },
   },
   computed: {
     increased() {
@@ -82,6 +84,12 @@ export default {
 .cmp-name { font-size: 26rpx; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cmp-pair { margin-top: 4rpx; font-size: 20rpx; color: var(--text-tertiary); }
 .cmp-diff { flex-shrink: 0; font-size: 26rpx; font-weight: bold; }
+/* 统计页整行嵌入：PC 增/减两组并排，移动端保持上下堆叠 */
+.cat-compare-embed { min-width: 0; }
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  .cmp-groups-embed { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; align-items: start; }
+  .cmp-groups-embed .cmp-group + .cmp-group { margin-top: 0; padding-top: 0; border-top: 0; }
+}
 
 @media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
   .card-title { font-size: var(--pc-font-card-title); }

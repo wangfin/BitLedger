@@ -19,19 +19,17 @@ function pageOptions(api = {}) {
   const params = ['formatYuan', 'formatDate', 'iconClass', 'getBillPage', 'previewImport', 'importBillFile', 'exportBill',
     'getWalletList', 'getCategoryPage', 'getDashboardBundle', 'listDashboardCards', 'getHomeSummary', 'purifySuggest', 'purifyBatch',
     'useLedgerStore', 'useUserStore', 'handleError', 'uni', 'MonthBudgetCard', 'MonthExpenseCard', 'MonthIncomeCard', 'TodayCard',
-    'Last7DaysCard', 'CategoryPieCard', 'BudgetWarningCard', 'CategoryIcon', 'DesktopTabNav', 'DesktopLedgerPicker', 'SCOPE_CURRENT', 'SCOPE_ALL', 'SCOPE_IDS', 'useLedgerScopeStore',
-    'LeaderboardCard', 'CategoryCompareCard']
+    'Last7DaysCard', 'CategoryPieCard', 'BudgetWarningCard', 'CategoryIcon', 'DesktopTabNav', 'DesktopLedgerPicker', 'SCOPE_CURRENT', 'SCOPE_ALL', 'SCOPE_IDS', 'useLedgerScopeStore']
   const values = [formatModule.formatYuan, formatModule.formatDate, () => '', async () => ({}), async () => ({}),
     api.importBillFile || (async () => ({ success: 1, skipped: 0 })), async () => ({}), async () => [], async () => ({ list: [] }),
     api.getDashboardBundle || (async () => ({})), api.listDashboardCards || (async () => []), async () => ({}), async () => ({}), async () => ({}),
     () => ({}), () => ({ whenReady: async () => 'ready', isLogin: true }), () => {}, api.uni || { navigateTo() {}, showToast() {}, stopPullDownRefresh() {} },
-    {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, 'current', 'all', 'ids', () => ({ mode: 'current', fixedIds: [], ensureSession() {} }),
-    {}, {}]
+    {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, 'current', 'all', 'ids', () => ({ mode: 'current', fixedIds: [], ensureSession() {} })]
   return loadOptions(page, params, values)
 }
 function manageOptions(api = {}) {
-  const params = ['PageHeader', 'CategoryIcon', 'useLedgerStore', 'useThemeStore', 'handleError', 'listDashboardCards', 'updateDashboardCards', 'uni', 'themePrimary']
-  const values = [{}, {}, () => ({}), () => ({}), api.handleError || (() => {}), async () => [],
+  const params = ['PageHeader', 'CategoryIcon', 'DesktopTabNav', 'useLedgerStore', 'useThemeStore', 'handleError', 'listDashboardCards', 'updateDashboardCards', 'uni', 'themePrimary']
+  const values = [{}, {}, {}, () => ({}), () => ({}), api.handleError || (() => {}), async () => [],
     api.updateDashboardCards || (async () => {}), api.uni || { showToast() {} }, () => '#2563EB']
   return loadOptions(manageFile, params, values)
 }
@@ -45,7 +43,7 @@ const bundle = (amount, codes = ['budget_warning', 'month_expense'], budgetWarni
 const enabledCards = (sort = 1) => [{ cardCode: 'budget_warning', enabled: 1, comingSoon: false, sort }]
 function pageVm(options, ledger = 1) {
   return Object.assign({ ...options.methods, ...options.data(), currentLedgerId: ledger, loadSeq: 0, dashboardRequestSeq: 0 }, {
-    currentLedgerId: ledger, dashboardRequestSeq: 0, dashboardBundle: { old: true }, dashboardCards: [{ cardCode: 'old' }],
+    currentLedgerId: ledger, dashboardRequestSeq: 0, dashboardCards: [{ cardCode: 'old' }],
   })
 }
 
@@ -84,7 +82,6 @@ test('bundle failure clears cards; list failure falls back to this call bundle o
   assert.deepEqual(failedBundle.dashboardCards, [])
   const options = pageOptions({ getDashboardBundle: async () => bundle(44), listDashboardCards: async () => { throw Error('list') } })
   const vm = pageVm(options)
-  vm.dashboardBundle = bundle(99)
   await vm.loadDashboard()
   assert.deepEqual(vm.dashboardCards, [
     { cardCode: 'budget_warning', data: validWarning },
@@ -97,16 +94,14 @@ test('start clears stale cards; reverse same-ledger responses and list races can
   const options = pageOptions({ getDashboardBundle: () => (++calls === 1 ? b1.promise : b2.promise), listDashboardCards: () => calls === 1 ? l1.promise : l2.promise })
   const vm = pageVm(options)
   const old = vm.loadDashboard()
-  assert.equal(vm.dashboardBundle, null); assert.deepEqual(vm.dashboardCards, [])
+  assert.deepEqual(vm.dashboardCards, [])
   const latest = vm.loadDashboard()
   const latestWarning = warning(22, '当前分类', 220, 110)
   const staleWarning = warning(11, '旧分类', 110, 99)
   b2.resolve(bundle(22, undefined, latestWarning)); await Promise.resolve(); await Promise.resolve()
   l2.resolve(enabledCards()); await latest
-  assert.deepEqual(vm.dashboardBundle.budgetWarning, latestWarning)
   assert.deepEqual(vm.dashboardCards[0], { cardCode: 'budget_warning', data: latestWarning })
   b1.resolve(bundle(11, undefined, staleWarning)); await old
-  assert.deepEqual(vm.dashboardBundle.budgetWarning, latestWarning)
   assert.deepEqual(vm.dashboardCards[0], { cardCode: 'budget_warning', data: latestWarning })
   assert.equal(vm.dashboardRequestSeq, 2)
   // A late old list response is rejected after a newer request completes.
@@ -120,11 +115,9 @@ test('start clears stale cards; reverse same-ledger responses and list races can
   const pOld = listVm.loadDashboard(); await Promise.resolve(); await Promise.resolve()
   const pNew = listVm.loadDashboard(); await Promise.resolve(); await Promise.resolve()
   newList.resolve(enabledCards()); await pNew
-  assert.deepEqual(listVm.dashboardBundle.budgetWarning, currentListWarning)
   assert.deepEqual(listVm.dashboardCards.find((card) => card.cardCode === 'budget_warning'),
     { cardCode: 'budget_warning', data: currentListWarning })
   oldList.resolve(enabledCards()); await pOld
-  assert.deepEqual(listVm.dashboardBundle.budgetWarning, currentListWarning)
   assert.deepEqual(listVm.dashboardCards.find((card) => card.cardCode === 'budget_warning'),
     { cardCode: 'budget_warning', data: currentListWarning })
 })
@@ -146,12 +139,10 @@ test('cross-ledger late success/error and listSeq changes do not affect current 
     await Promise.resolve(); await Promise.resolve()
     currentList.resolve(enabledCards())
     await current
-    assert.deepEqual(vm.dashboardBundle.budgetWarning, currentWarning)
     assert.deepEqual(vm.dashboardCards[0], { cardCode: 'budget_warning', data: currentWarning })
     if (lateOutcome === 'success') oldBundle.resolve(bundle(51, undefined, oldWarning))
     else oldBundle.reject(Error('old request'))
     await stale
-    assert.deepEqual(vm.dashboardBundle.budgetWarning, currentWarning)
     assert.deepEqual(vm.dashboardCards[0], { cardCode: 'budget_warning', data: currentWarning })
     assert.equal(vm.dashboardCards.some((card) => card.data?.amount === 51), false)
   }
