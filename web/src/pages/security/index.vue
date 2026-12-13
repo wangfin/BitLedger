@@ -1,5 +1,7 @@
 <template>
   <view class="security-page">
+    <!-- 宽屏普通浏览器复用固定左栏；安全与登录归「我的」，切换只跳原有 tab -->
+    <desktop-tab-nav active="mine" />
     <view class="security-card">
       <view class="security-row">
         <category-icon bare :icon="'zhinengshebei'" :name="'设备验证'" size="40rpx"/>
@@ -141,11 +143,12 @@ import {
 import { useUserStore } from '@/store/user'
 import { checkWebAuthnSupport, createCredential, getCredential } from '@/utils/webauthn'
 import { handleError } from '@/utils/error'
+import DesktopTabNav from '@/components/DesktopTabNav.vue'
 import { getAuthToken, getSessionGeneration, readSharedAuthEpoch, isQualificationCurrent } from '@/utils/authToken'
 
 export default {
   name: 'SecurityIndex',
-  components: { CategoryIcon },
+  components: { CategoryIcon, DesktopTabNav },
   data() {
     return {
       enabled: false,
@@ -536,5 +539,13 @@ export default {
 .security-row-desc, .status-badge, .trust-tip, .privacy-note, .error-text, .privacy-item { font-size: var(--pc-font-caption); }
 .privacy-title { font-size: var(--pc-font-secondary); }
 .field-label, .field-input { font-size: var(--pc-font-body); }
+}
+
+/* 宽屏普通浏览器：复用 DesktopTabNav 固定左栏，仅让本页根节点右移出左栏。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html.bl-desktop-mode .security-page {
+    padding-left: var(--bl-desktop-nav-width, 216px);
+    box-sizing: border-box;
+  }
 }
 </style>

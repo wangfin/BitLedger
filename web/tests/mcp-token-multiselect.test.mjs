@@ -10,6 +10,7 @@ const script = src.match(/<script>([\s\S]*?)<\/script>/)?.[1]
 assert.ok(script, 'missing <script> block')
 
 function buildPage(deps) {
+  deps = Object.assign({ DesktopTabNav: {} }, deps)
   const code = script
     .replace(/import[\s\S]*?from ['"][^'"]+['"]\s*/g, '')
     .replace('export default {', 'const page = {')

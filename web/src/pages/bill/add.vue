@@ -1,5 +1,7 @@
 ﻿<template>
   <view class="add-page">
+    <!-- 宽屏普通浏览器复用固定左栏；记一笔归「账单」，切换只跳原有 tab，不改本页表单/校验 -->
+    <desktop-tab-nav active="bill" />
     <!-- 从模板 -->
     <view class="template-bar">
       <view class="template-bar-btn bl-press-fade" @tap="onOpenTemplate" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
@@ -293,13 +295,14 @@ import { getBill, createBill, updateBill, uploadBillAttachment, getBillAttachmen
 import { getTagList } from '@/api/tag'
 import { parseBill } from '@/api/ai'
 import { loadAttachmentUrl, revokeAttachmentUrl } from '@/utils/attachment'
+import DesktopTabNav from '@/components/DesktopTabNav.vue'
 import WalletCreateDialog from '@/components/WalletCreateDialog.vue'
 import CategoryIcon from '@/components/CategoryIcon.vue'
 import DateTimePicker from '@/components/DateTimePicker.vue'
 
 export default {
   name: 'BillAdd',
-  components: { WalletCreateDialog, CategoryIcon, DateTimePicker },
+  components: { WalletCreateDialog, CategoryIcon, DateTimePicker, DesktopTabNav },
   data() {
     const now = new Date()
     return {
@@ -1331,5 +1334,13 @@ function themePrimary(theme) {
 .level1-name, .cat-cell-name, .cat-crumbs, .tag-chip, .template-bar-btn, .parse-btn { font-size: var(--pc-font-secondary); }
 .level2-parent, .tag-count-hint, .parse-tip, .tpl-meta { font-size: var(--pc-font-caption); }
 .tpl-amount { font-size: var(--pc-font-card-title); }
+}
+
+/* 宽屏普通浏览器：复用 DesktopTabNav 固定左栏，仅让本页根节点右移出左栏。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html.bl-desktop-mode .add-page {
+    padding-left: var(--bl-desktop-nav-width, 216px);
+    box-sizing: border-box;
+  }
 }
 </style>

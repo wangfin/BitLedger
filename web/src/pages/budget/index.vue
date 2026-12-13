@@ -1,5 +1,7 @@
 <template>
   <view class="budget-page">
+    <!-- 宽屏普通浏览器复用固定左栏；高亮「统计」（预算主入口），切换只跳原有 tab，不改本页返回/读写 -->
+    <desktop-tab-nav active="stats" />
     <!-- 顶部：当前账本 → PC 显式单选；窄屏/安装态仍进管理页 -->
     <view class="budget-toolbar">
       <desktop-ledger-picker mode="single" label="当前账本" @change="loadData" />
@@ -200,10 +202,11 @@ import { formatYuan } from '@/utils/format'
 import { getBudgetMonth, createBudget, updateBudget, deleteBudget } from '@/api/budget'
 import { getCategoryPage } from '@/api/category'
 import DesktopLedgerPicker from '@/components/DesktopLedgerPicker.vue'
+import DesktopTabNav from '@/components/DesktopTabNav.vue'
 
 export default {
   name: 'BudgetIndex',
-  components: { DesktopLedgerPicker },
+  components: { DesktopLedgerPicker, DesktopTabNav },
   data() {
     return {
       viewMonth: '', // 当前查看月份 yyyy-MM
@@ -1030,5 +1033,18 @@ export default {
 .total-amounts, .progress-ratio, .status-text, .over-badge, .carry-btn, .cat-desc, .cat-amounts, .hint { font-size: var(--pc-font-caption); }
 .editor-input { font-size: var(--pc-font-emphasis); }
 .editor-btn, .type-option, .set-total-btn { font-size: var(--pc-font-body); }
+}
+
+/* 宽屏普通浏览器：复用 DesktopTabNav 固定左栏（同一 1100 + fine 门控由组件与根类保证）。
+   仅让本页根节点右移出左栏，页内原有 1180 限宽/两列/浮层不变。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html.bl-desktop-mode .budget-page {
+    padding-left: var(--bl-desktop-nav-width, 216px);
+    box-sizing: border-box;
+  }
+  /* 全屏浮层需盖住固定左栏，避免外侧点击落到导航；保持在原生头(998)/系统弹层之下。 */
+  html.bl-desktop-mode .mask {
+    z-index: 950;
+  }
 }
 </style>

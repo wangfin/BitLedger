@@ -1,5 +1,7 @@
 <template>
   <view class="ocr-page">
+    <!-- 宽屏普通浏览器复用固定左栏；AI 识图记账入口在「账单」，切换只跳原有 tab -->
+    <desktop-tab-nav active="bill" />
     <!-- 无账本提示 -->
     <view v-if="!currentLedgerId" class="empty-tip">
       <text class="empty-text">请先在"我的-账本"中选择/创建账本</text>
@@ -140,10 +142,11 @@ import { createBill } from '@/api/bill'
 import { ocrBill } from '@/api/ai'
 import CategoryIcon from '@/components/CategoryIcon.vue'
 import DateTimePicker from '@/components/DateTimePicker.vue'
+import DesktopTabNav from '@/components/DesktopTabNav.vue'
 
 export default {
   name: 'AiOcr',
-  components: { CategoryIcon, DateTimePicker },
+  components: { CategoryIcon, DateTimePicker, DesktopTabNav },
   data() {
     return {
       stage: 'pick', // pick | recognizing | form
@@ -672,5 +675,13 @@ export default {
 .empty-text, .recognizing-text, .field-label, .field-value, .field-input { font-size: var(--pc-font-body); }
 .upload-sub, .img-preview-tip, .cat-tab, .cat-cell, .ocr-result-bar { font-size: var(--pc-font-caption); }
 .type-btn { font-size: var(--pc-font-card-title); }
+}
+
+/* 宽屏普通浏览器：复用 DesktopTabNav 固定左栏，仅让本页根节点右移出左栏。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html.bl-desktop-mode .ocr-page {
+    padding-left: var(--bl-desktop-nav-width, 216px);
+    box-sizing: border-box;
+  }
 }
 </style>

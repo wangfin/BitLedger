@@ -1,5 +1,7 @@
 <template>
   <view class="backup-page">
+    <!-- 宽屏普通浏览器复用固定左栏；数据备份归「我的」，切换只跳原有 tab，不改导入导出流程 -->
+    <desktop-tab-nav active="mine" />
     <view class="card">
       <view class="card-title">数据备份</view>
       <view class="card-sub">导出当前账本的全部数据（含附件）为 ZIP 备份文件</view>
@@ -68,9 +70,11 @@ import { useLedgerStore } from '@/store/ledger'
 import { createLedger } from '@/api/ledger'
 import { handleError } from '@/utils/error'
 import { exportBackup, previewImport, importBackup } from '@/api/backup'
+import DesktopTabNav from '@/components/DesktopTabNav.vue'
 
 export default {
   name: 'BackupIndex',
+  components: { DesktopTabNav },
   data() {
     return {
       exporting: false,
@@ -334,5 +338,13 @@ export default {
 .card-sub, .cur-ledger, .preview-sub, .row-label, .row-val { font-size: var(--pc-font-secondary); }
 .btn-primary, .btn-plain { font-size: var(--pc-font-body); }
 .tip { font-size: var(--pc-font-caption); }
+}
+
+/* 宽屏普通浏览器：复用 DesktopTabNav 固定左栏，仅让本页根节点右移出左栏。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html.bl-desktop-mode .backup-page {
+    padding-left: var(--bl-desktop-nav-width, 216px);
+    box-sizing: border-box;
+  }
 }
 </style>

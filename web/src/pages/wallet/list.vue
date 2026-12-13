@@ -1,5 +1,7 @@
 <template>
   <view class="wallet-page">
+    <!-- 宽屏普通浏览器复用固定左栏；钱包归「资产」，切换只跳原有 tab -->
+    <desktop-tab-nav active="asset" />
     <!-- 账本栏 + 资产总览入口 -->
     <view class="asset-entry bl-press-fade" @tap="goAsset" hover-class="bl-press-touch" hover-start-time="0" hover-stay-time="80">
       <text class="asset-entry-label">资产总览</text>
@@ -82,10 +84,11 @@ import { getTypeName } from '@/utils/walletType'
 import { getWalletList, getWallet, createWallet, updateWallet, deleteWallet } from '@/api/wallet'
 import WalletTypePicker from '@/components/WalletTypePicker.vue'
 import WalletIcon from '@/components/WalletIcon.vue'
+import DesktopTabNav from '@/components/DesktopTabNav.vue'
 
 export default {
   name: 'WalletList',
-  components: { WalletTypePicker, WalletIcon },
+  components: { WalletTypePicker, WalletIcon, DesktopTabNav },
   data() {
     return {
       loading: false,
@@ -479,5 +482,17 @@ export default {
 .wallet-name { font-size: var(--pc-font-body); }
 .wallet-type, .wallet-status { font-size: var(--pc-font-caption); }
 .modal-btn { font-size: var(--pc-font-body); }
+}
+
+/* 宽屏普通浏览器：复用 DesktopTabNav 固定左栏，仅让本页根节点右移出左栏。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html.bl-desktop-mode .wallet-page {
+    padding-left: var(--bl-desktop-nav-width, 216px);
+    box-sizing: border-box;
+  }
+  /* 全屏浮层需盖住固定左栏，避免外侧点击落到导航；保持在原生头(998)/系统弹层之下。 */
+  html.bl-desktop-mode .modal-mask {
+    z-index: 950;
+  }
 }
 </style>

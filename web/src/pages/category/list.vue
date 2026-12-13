@@ -1,5 +1,7 @@
 <template>
   <view class="cat-page">
+    <!-- 宽屏普通浏览器复用固定左栏；分类管理归「我的」，切换只跳原有 tab -->
+    <desktop-tab-nav active="mine" />
     <!-- 账本栏 -->
     <view class="ledger-bar">
       <text class="ledger-name">{{ currentLedger ? currentLedger.name : '请选择账本' }}</text>
@@ -117,10 +119,11 @@ import {
   deleteCategory,
 } from '@/api/category'
 import CategoryIcon from '@/components/CategoryIcon.vue'
+import DesktopTabNav from '@/components/DesktopTabNav.vue'
 
 export default {
   name: 'CategoryList',
-  components: { CategoryIcon },
+  components: { CategoryIcon, DesktopTabNav },
   data() {
     return {
       typeTabs: [
@@ -578,5 +581,17 @@ export default {
 .cat-name { font-size: var(--pc-font-body); }
 .preset-tag, .cat-hint, .action-btn, .sub-empty { font-size: var(--pc-font-caption); }
 .modal-btn { font-size: var(--pc-font-body); }
+}
+
+/* 宽屏普通浏览器：复用 DesktopTabNav 固定左栏，仅让本页根节点右移出左栏。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html.bl-desktop-mode .cat-page {
+    padding-left: var(--bl-desktop-nav-width, 216px);
+    box-sizing: border-box;
+  }
+  /* 全屏浮层需盖住固定左栏，避免外侧点击落到导航；保持在原生头(998)/系统弹层之下。 */
+  html.bl-desktop-mode .modal-mask {
+    z-index: 950;
+  }
 }
 </style>

@@ -1,5 +1,7 @@
 <template>
   <view class="theme-page">
+    <!-- 宽屏普通浏览器复用固定左栏；主题外观归「我的」，切换只跳原有 tab -->
+    <desktop-tab-nav active="mine" />
     <view class="theme-list">
       <view
         v-for="t in themes"
@@ -29,6 +31,7 @@
 
 <script>
 import { useThemeStore } from '@/store/theme'
+import DesktopTabNav from '@/components/DesktopTabNav.vue'
 
 const THEMES = [
   { key: 'A', name: 'iOS 17 标准清爽', desc: '专业清爽，半透明顶栏与软色图标', swatches: ['#EEF4FF', '#DCE7FF', '#2563EB', '#10B981', '#F59E0B'] },
@@ -39,6 +42,7 @@ const THEMES = [
 ]
 
 export default {
+  components: { DesktopTabNav },
   data() {
     return { themes: THEMES }
   },
@@ -132,4 +136,12 @@ export default {
   }
 }
 /* #endif */
+
+/* 宽屏普通浏览器：复用 DesktopTabNav 固定左栏，仅让本页根节点右移出左栏。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html.bl-desktop-mode .theme-page {
+    padding-left: var(--bl-desktop-nav-width, 216px);
+    box-sizing: border-box;
+  }
+}
 </style>

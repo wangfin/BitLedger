@@ -1,5 +1,8 @@
 <template>
   <view class="page">
+    <!-- 宽屏普通浏览器复用固定左栏；MCP 授权归「我的」，切换只跳原有 tab，不改创建/撤销/校验。
+         创建/撤销进行中（busy）时让新侧栏临时 inert，避免切页丢失只展示一次的一次性明文；结束后自动恢复。 -->
+    <desktop-tab-nav active="mine" :inert="busy ? true : null" />
     <view class="card">
       <view class="title">MCP 授权</view>
       <view class="desc">授权外部 AI 访问所选账本：只读档只能查账与预览草稿；读写档另可保存分类/钱包建议、上传账单文件建草稿（不入账）、按显式选集或本地整理内容入账（会写账并更新余额），并在已批准清单内修复历史备注。备注原文是否出站由下方单独勾选，默认不出站。授权账本为创建时的显式快照，之后新建的账本不会自动纳入。Token 明文只展示一次。</view>
@@ -104,9 +107,11 @@
 import { listMcpTokens, createMcpToken, revokeMcpToken } from '@/api/mcpToken'
 import { getBillBatchCapability } from '@/api/billBatch'
 import { getLedgerList } from '@/api/ledger'
+import DesktopTabNav from '@/components/DesktopTabNav.vue'
 
 export default {
   name: 'McpTokenPage',
+  components: { DesktopTabNav },
   data() {
     return {
       tokens: [],
@@ -489,5 +494,13 @@ export default {
 .desc, .count, .risk-text, .remark-check-hint, .token-title, .token, .error, .revoke, .token-status, .token-meta { font-size: var(--pc-font-caption); }
 .name-field .label, .link, .checkbox, .risk-check-text, .remark-check-text { font-size: var(--pc-font-secondary); }
 .btn { font-size: var(--pc-font-body); }
+}
+
+/* 宽屏普通浏览器：复用 DesktopTabNav 固定左栏，仅让本页根节点右移出左栏。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html.bl-desktop-mode .page {
+    padding-left: var(--bl-desktop-nav-width, 216px);
+    box-sizing: border-box;
+  }
 }
 </style>

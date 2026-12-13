@@ -149,8 +149,17 @@ export default {
       this.desktop = mode.desktop
       this.$emit('change', mode)
     },
+    // 仅当当前页就是该导航项对应的 tab 首页时才不动作；子页高亮所属 tab 仍应能回到该 tab 首页。
+    isCurrentTabPage(item) {
+      if (!item || !item.url) return false
+      const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
+      if (!pages.length) return false
+      const normalize = (path) => String(path || '').replace(/^\/+/, '').split(/[?#]/)[0]
+      const current = normalize((pages[pages.length - 1] || {}).route)
+      return !!current && current === normalize(item.url)
+    },
     go(item) {
-      if (!item || item.key === this.active) return
+      if (!item || this.isCurrentTabPage(item)) return
       uni.switchTab({
         url: item.url,
         fail: () => uni.showToast({ title: '页面切换失败，请重试', icon: 'none' }),

@@ -1,5 +1,7 @@
 <template>
   <view class="tm-page">
+    <!-- 宽屏普通浏览器复用固定左栏；Token Monitor 归「我的」，切换只跳原有 tab -->
+    <desktop-tab-nav active="mine" />
     <!-- 首次加载 -->
     <view v-if="loading" class="tm-state-card" role="status" aria-live="polite">
       <text class="tm-state-title">加载中…</text>
@@ -228,11 +230,13 @@
 
 <script>
 import { getTokenMonitorSnapshot } from '@/api/tokenMonitor'
+import DesktopTabNav from '@/components/DesktopTabNav.vue'
 
 const POLL_INTERVAL = 30000
 
 export default {
   name: 'TokenMonitorIndex',
+  components: { DesktopTabNav },
   data() {
     return {
       loading: true,
@@ -1092,6 +1096,10 @@ function formatAbsolute(v) {
     flex: 1 1 420px;
     margin-bottom: 0;
   }
+  /* 左栏占位后内容区变窄：允许卡片按可用宽度收缩，避免图表最小内容宽把页面撑出横向滚动。 */
+  html.bl-desktop-mode .tm-section > .tm-card {
+    min-width: 0;
+  }
 }
 /* #endif */
 
@@ -1103,5 +1111,13 @@ function formatAbsolute(v) {
 .tm-state-text, .tm-empty-tip, .tm-window-label, .tm-usage-name { font-size: var(--pc-font-secondary); }
 .tm-retry-btn { font-size: var(--pc-font-body); }
 .tm-cell-label, .tm-cell-sub, .tm-update-text, .tm-refresh-btn, .tm-stale-chip, .tm-provider-plan, .tm-status-chip, .tm-window-pct, .tm-window-abs, .tm-window-reset, .tm-chart-label, .tm-chart-legend, .tm-chart-day, .tm-seg-item, .tm-usage-tool, .tm-usage-val, .tm-usage-cost, .tm-device-platform, .tm-device-os, .tm-device-row-label, .tm-device-row-val, .tm-device-updated { font-size: var(--pc-font-caption); }
+}
+
+/* 宽屏普通浏览器：复用 DesktopTabNav 固定左栏，仅让本页根节点右移出左栏。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html.bl-desktop-mode .tm-page {
+    padding-left: var(--bl-desktop-nav-width, 216px);
+    box-sizing: border-box;
+  }
 }
 </style>

@@ -1,5 +1,7 @@
 <template>
   <view class="ledger-page">
+    <!-- 宽屏普通浏览器复用固定左栏；账本入口归「我的」，切换只跳原有 tab -->
+    <desktop-tab-nav active="mine" />
     <view class="header">
       <text class="header-title">账本列表</text>
       <text class="header-sub">点击切换当前账本</text>
@@ -79,9 +81,11 @@
 import { useLedgerStore } from '@/store/ledger'
 import { handleError } from '@/utils/error'
 import { createLedger, updateLedger, deleteLedger } from '@/api/ledger'
+import DesktopTabNav from '@/components/DesktopTabNav.vue'
 
 export default {
   name: 'LedgerList',
+  components: { DesktopTabNav },
   data() {
     return {
       loading: false,
@@ -519,5 +523,17 @@ export default {
 .ledger-name { font-size: var(--pc-font-card-title); }
 .badge, .ledger-remark, .ledger-sort, .ledger-status, .ledger-edit, .ledger-delete { font-size: var(--pc-font-caption); }
 .modal-btn { font-size: var(--pc-font-body); }
+}
+
+/* 宽屏普通浏览器：复用 DesktopTabNav 固定左栏，仅让本页根节点右移出左栏。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html.bl-desktop-mode .ledger-page {
+    padding-left: var(--bl-desktop-nav-width, 216px);
+    box-sizing: border-box;
+  }
+  /* 全屏浮层需盖住固定左栏，避免外侧点击落到导航；保持在原生头(998)/系统弹层之下。 */
+  html.bl-desktop-mode .modal-mask {
+    z-index: 950;
+  }
 }
 </style>

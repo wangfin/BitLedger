@@ -245,6 +245,7 @@ async function loadSecurityIndexPage({ registerVerify, trustVerify } = {}) {
   const calls = { registerVerify: [], trustVerify: [], toasts: [] }
   const deps = {
     CategoryIcon: {},
+    DesktopTabNav: {},
     getWebAuthnStatus: async () => ({ enabled: true, credentialEnabled: false, deviceSessionActive: false }),
     registerWebAuthnOptions: async () => ({ optionsJson: '{"challenge":"register"}' }),
     registerWebAuthnVerify: async (credentialJson) => {

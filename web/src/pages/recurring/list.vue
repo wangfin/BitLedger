@@ -1,5 +1,7 @@
 <template>
   <view class="rc-page">
+    <!-- 宽屏普通浏览器复用固定左栏；周期记账归「我的」，切换只跳原有 tab -->
+    <desktop-tab-nav active="mine" />
     <!-- 账本名 -->
     <view class="ledger-bar">
       <text class="ledger-name">{{ currentLedger ? currentLedger.name : '请选择账本' }}</text>
@@ -138,6 +140,7 @@ import { formatYuan } from '@/utils/format'
 import { getWalletList } from '@/api/wallet'
 import { getCategoryPage } from '@/api/category'
 import { recurringSuggest } from '@/api/ai'
+import DesktopTabNav from '@/components/DesktopTabNav.vue'
 import {
   getRecurringList,
   createRecurring,
@@ -150,6 +153,7 @@ const WEEK_NAMES = ['周一', '周二', '周三', '周四', '周五', '周六', 
 
 export default {
   name: 'RecurringList',
+  components: { DesktopTabNav },
   data() {
     return {
       loading: false,
@@ -737,5 +741,17 @@ export default {
 .rule-title { font-size: var(--pc-font-body); }
 .rule-target, .rule-sort, .action-btn, .ai-cand-remark { font-size: var(--pc-font-caption); }
 .modal-btn, .segment-item { font-size: var(--pc-font-body); }
+}
+
+/* 宽屏普通浏览器：复用 DesktopTabNav 固定左栏，仅让本页根节点右移出左栏。 */
+@media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  html.bl-desktop-mode .rc-page {
+    padding-left: var(--bl-desktop-nav-width, 216px);
+    box-sizing: border-box;
+  }
+  /* 全屏浮层需盖住固定左栏，避免外侧点击落到导航；保持在原生头(998)/系统弹层之下。 */
+  html.bl-desktop-mode .modal-mask {
+    z-index: 950;
+  }
 }
 </style>
