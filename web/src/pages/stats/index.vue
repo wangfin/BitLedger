@@ -3131,7 +3131,8 @@ function periodStartOf(date, type) {
   }
   @media (min-width: 1440px) {
     html.bl-desktop-mode:not(.bl-ios-standalone) .stats-cards.stats-cards-month {
-      grid-template-columns: minmax(0, 1.53fr) minmax(440px, 1fr);
+      /* 分类卡加宽：1.53fr:1fr → 1.2fr:1fr，让环图/图例有更多横向空间 */
+      grid-template-columns: minmax(0, 1.2fr) minmax(440px, 1fr);
     }
   }
   /* 月视图：4 个新增维度固定为 metrics 之后的 2×2 区块，避免与 AI/标签卡随机混排 */

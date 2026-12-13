@@ -1,5 +1,17 @@
 <template>
   <view class="balance-cum" role="group" aria-label="结余累计曲线">
+    <view class="balance-cum-head">
+      <view class="balance-cum-modes" role="group" aria-label="累计口径">
+        <button
+          v-for="option in modes"
+          :key="option.value"
+          type="button"
+          :aria-pressed="mode === option.value"
+          @click="selectMode(option.value)"
+        >{{ option.label }}</button>
+      </view>
+      <text class="balance-cum-caption">{{ modeCaption }}</text>
+    </view>
     <view ref="frame" class="balance-cum-frame" tabindex="0" :aria-label="frameLabel">
       <view class="balance-cum-yaxis" aria-hidden="true">
         <text v-for="tick in ticks" :key="tick.value" :style="{ top: `${tick.y / 2.4}%` }">{{ formatter(tick.value) }}</text>
@@ -24,7 +36,7 @@
           :cy="points[0].y"
           r="4"
           class="cum-dot"
-          :class="rows[0].balance < 0 ? 'money-out' : rows[0].balance > 0 ? 'money-in' : 'money-neutral'"
+          :class="mode === 'expense' ? 'money-out' : seriesValues[0] < 0 ? 'money-out' : seriesValues[0] > 0 ? 'money-in' : 'money-neutral'"
         />
         <circle
           v-if="activePoint"
@@ -32,18 +44,19 @@
           :cy="activePoint.y"
           r="4"
           class="cum-dot"
-          :class="activeRow.balance < 0 ? 'money-out' : activeRow.balance > 0 ? 'money-in' : 'money-neutral'"
+          :class="mode === 'expense' ? 'money-out' : activeValue < 0 ? 'money-out' : activeValue > 0 ? 'money-in' : 'money-neutral'"
         />
       </svg>
       <view v-if="activeRow" class="balance-cum-tooltip" :style="tooltipStyle">
         <text class="cum-tip-date">{{ activeRow.date }}</text>
-        <text class="cum-tip income money-in">收入 {{ formatter(activeRow.income) }}</text>
+        <text v-if="mode !== 'expense'" class="cum-tip income money-in">收入 {{ formatter(activeRow.income) }}</text>
         <text class="cum-tip expense money-out">支出 {{ formatter(activeRow.expense) }}</text>
-        <text class="cum-tip balance" :class="activeRow.balance < 0 ? 'money-out' : activeRow.balance > 0 ? 'money-in' : 'money-neutral'">
-          累计 {{ signed(activeRow.balance) }}
+        <text v-if="mode === 'expense'" class="cum-tip balance money-out">累计支出 {{ formatter(activeValue) }}</text>
+        <text v-else class="cum-tip balance" :class="activeValue < 0 ? 'money-out' : activeValue > 0 ? 'money-in' : 'money-neutral'">
+          累计 {{ signed(activeValue) }}
         </text>
       </view>
-      <view v-else class="balance-cum-hint">悬停或横移查看每日累计</view>
+      <view v-else class="balance-cum-hint">{{ mode === 'expense' ? '悬停或横移查看每日累计支出' : '悬停或横移查看每日累计' }}</view>
     </view>
     <view class="balance-cum-axis" aria-hidden="true">
       <text v-for="label in axisLabels" :key="label.date" :style="{ left: `${label.pct}%` }">{{ label.text }}</text>
@@ -61,21 +74,32 @@ export default {
     formatter: { type: Function, default: value => String(value ?? 0) },
   },
   data() {
-    return { hoverIndex: -1 }
+    return { hoverIndex: -1, mode: 'both', modes: [{ value: 'both', label: '收支' }, { value: 'expense', label: '仅支出' }] }
   },
   computed: {
+    // 仅支出口径：逐日累加当日支出（只增不减），复用现有 day 行，不新增请求
+    cumulativeExpense() {
+      let sum = 0
+      return (this.rows || []).map((row) => {
+        sum += Number(row.expense) || 0
+        return sum
+      })
+    },
+    seriesValues() {
+      if (this.mode === 'expense') return this.cumulativeExpense
+      return (this.rows || []).map(row => Number(row.balance) || 0)
+    },
     points() {
       const list = this.rows || []
       return list.map((row, index) => ({
         index,
         x: list.length <= 1 ? 500 : index * 1000 / (list.length - 1),
-        y: this.y(Number(row.balance) || 0),
+        y: this.y(this.seriesValues[index]),
       }))
     },
     bounds() {
-      const balances = (this.rows || []).map(row => Number(row.balance) || 0)
-      const max = Math.max(0, ...balances)
-      const min = Math.min(0, ...balances)
+      const max = Math.max(0, ...this.seriesValues)
+      const min = Math.min(0, ...this.seriesValues)
       return { max, min, span: max - min }
     },
     zeroY() {
@@ -92,8 +116,8 @@ export default {
       const list = this.rows || []
       const out = []
       for (let i = 1; i < list.length; i += 1) {
-        const previous = Number(list[i - 1].balance) || 0
-        const current = Number(list[i].balance) || 0
+        const previous = this.seriesValues[i - 1]
+        const current = this.seriesValues[i]
         const from = this.points[i - 1]
         const to = this.points[i]
         if (previous === 0 && current === 0) {
@@ -107,12 +131,16 @@ export default {
           out.push({ key: `b${i}`, x1: crossX, y1: this.zeroY, x2: to.x, y2: to.y, sign: current < 0 ? 'out' : 'in' })
           continue
         }
-        out.push({ key: `s${i}`, x1: from.x, y1: from.y, x2: to.x, y2: to.y, sign: previous < 0 || current < 0 ? 'out' : 'in' })
+        // 仅支出口径恒为 money-out；收支口径沿用正负语义色
+        out.push({ key: `s${i}`, x1: from.x, y1: from.y, x2: to.x, y2: to.y, sign: this.mode === 'expense' ? 'out' : previous < 0 || current < 0 ? 'out' : 'in' })
       }
       return out
     },
     activeRow() {
       return this.hoverIndex >= 0 ? this.rows[this.hoverIndex] || null : null
+    },
+    activeValue() {
+      return this.hoverIndex >= 0 ? this.seriesValues[this.hoverIndex] || 0 : 0
     },
     activePoint() {
       return this.hoverIndex >= 0 ? this.points[this.hoverIndex] || null : null
@@ -137,12 +165,19 @@ export default {
       }))
     },
     frameLabel() {
-      if (!this.rows.length) return '结余累计曲线，暂无数据'
-      return `结余累计曲线，${this.rows[0].date} 至 ${this.rows[this.rows.length - 1].date}，末值 ${this.signed(this.rows[this.rows.length - 1].balance)}`
+      if (!this.rows.length) return this.mode === 'expense' ? '仅支出累计曲线，暂无数据' : '结余累计曲线，暂无数据'
+      const first = this.rows[0].date
+      const last = this.rows[this.rows.length - 1].date
+      if (this.mode === 'expense') return `仅支出累计曲线，${first} 至 ${last}，末值累计支出 ${this.formatter(this.seriesValues[this.seriesValues.length - 1])}`
+      return `结余累计曲线，${first} 至 ${last}，末值 ${this.signed(this.seriesValues[this.seriesValues.length - 1])}`
+    },
+    modeCaption() {
+      return this.mode === 'expense' ? '仅支出累计 · 逐日累加支出，只增不减' : '收支累计 · 每日结余的累计'
     },
     liveText() {
       if (!this.activeRow) return ''
-      return `${this.activeRow.date}，收入 ${this.formatter(this.activeRow.income)}，支出 ${this.formatter(this.activeRow.expense)}，累计 ${this.signed(this.activeRow.balance)}`
+      if (this.mode === 'expense') return `${this.activeRow.date}，支出 ${this.formatter(this.activeRow.expense)}，累计支出 ${this.formatter(this.activeValue)}`
+      return `${this.activeRow.date}，收入 ${this.formatter(this.activeRow.income)}，支出 ${this.formatter(this.activeRow.expense)}，累计 ${this.signed(this.activeValue)}`
     },
   },
   mounted() {
@@ -164,6 +199,9 @@ export default {
     }
   },
   methods: {
+    selectMode(value) {
+      this.mode = value
+    },
     y(value) {
       const { max, span } = this.bounds
       if (!(span > 0)) return 120
@@ -197,6 +235,13 @@ export default {
 
 <style scoped>
 .balance-cum { position: relative; margin-top: 12px; }
+.balance-cum-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+/* 与 StatsMonthTrend 的 trend-modes 同款分段控件 */
+.balance-cum-modes { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--color-neutral-50); }
+.balance-cum-modes button { border: 0; border-radius: calc(var(--radius-sm) - 2px); padding: 6px 10px; color: var(--text-secondary); background: transparent; font: inherit; font-size: 13px; cursor: pointer; }
+.balance-cum-modes button[aria-pressed="true"] { color: var(--color-primary-600); background: var(--surface); box-shadow: var(--shadow-sm); }
+.balance-cum-modes button:focus-visible { outline: 2px solid var(--color-primary-500); outline-offset: 2px; }
+.balance-cum-caption { color: var(--text-tertiary); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .balance-cum-frame { position: relative; height: 200px; margin-left: 56px; outline: none; touch-action: pan-y; }
 .balance-cum-frame:focus-visible { box-shadow: 0 0 0 2px var(--color-primary-300); border-radius: var(--radius-sm); }
 .balance-cum-svg { width: 100%; height: 100%; overflow: visible; }
@@ -214,12 +259,15 @@ export default {
 .balance-cum-axis text { position: absolute; transform: translateX(-50%); }
 .balance-cum-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 760px) {
+  .balance-cum-head { gap: 6px; }
+  .balance-cum-caption { font-size: 11px; }
   .balance-cum-frame { height: 170px; margin-left: 48px; }
   .balance-cum-axis { margin-left: 48px; }
 }
 @media (display-mode: browser) and (hover: hover) and (pointer: fine) and (min-width: 1100px) {
   .balance-cum-frame { height: 210px; }
   .balance-cum-yaxis, .balance-cum-axis { font-size: var(--pc-font-caption); }
+  .balance-cum-caption { font-size: var(--pc-font-caption); }
 }
 @media (prefers-reduced-motion: reduce) { .cum-line { transition: none; } }
 </style>
